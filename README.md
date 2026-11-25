@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** esqueleto. Há estrutura, decisões e a migração da inbox. O listener, o worker e o mapeamento ainda não têm código.
+> **Situação:** esqueleto. Há estrutura, decisões, a migração da inbox e as tabelas de vocabulário do guia. O listener, o worker e o mapeamento ainda não têm código.
 
 ## Escopo do MVP
 
@@ -56,7 +56,8 @@ src/motor/
   mllp/        enquadramento (puro) e servidor asyncio
   inbox/       gravação durável
   worker/      fila, novas tentativas, DLQ
-  mapping/     segments/, messages/, vocab/, bundle.py (funções puras)
+  vocab/       ConceptMaps oficiais do guia e o leitor (feito)
+  mapping/     segments/, messages/, bundle.py (funções puras)
   admin_api/   FastAPI
 tools/         gerador de mensagens a partir do Synthea; teste de carga
 tests/golden/  mensagem v2 de entrada + Bundle esperado

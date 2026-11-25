@@ -22,7 +22,7 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | PID-3 | identifier | CX → Identifier | ✅ |
 | PID-5 | name | XPN → HumanName | ✅ |
 | PID-7 | birthDate | com hora: extensão patient-birthTime | ✅ |
-| PID-8 | gender | tabela 0001 | ✅ (pares ⚠️) |
+| PID-8 | gender | tabela 0001: F female, M male, U unknown; O, A e N → other | ✅ |
 
 ## PV1 → Encounter (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-pv1-to-encounter.html)
 
@@ -55,10 +55,15 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | OBX-5 | value[x] | | ✅ |
 | OBX-6 | valueQuantity (unidade) | NM e NA; mapear para UCUM | ⚠️ linha lida em resumo |
 | OBX-2 = SN | valueRatio, valueRange ou valueQuantity, conforme OBX-5.3 | onde a unidade entra em valueRange.low/high não foi conferido | ⚠️ |
-| OBX-8 | interpretation | tabela 0078 | ✅ (pares ⚠️) |
+| OBX-8 | interpretation | tabela 0078: código igual em V3 ObservationInterpretation (H → H, LL → LL...); AC, HM, OBX, QCF e TOX sem correspondência | ✅ |
 | OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error | ✅ |
 | OBX-14 | effectiveDateTime | | ⚠️ linha lida em resumo |
 
 ## Tabelas de vocabulário
 
-As tabelas vão ser importadas do `csvs.zip` do próprio guia, não digitadas à mão. Pendente.
+Os ConceptMaps oficiais do guia estão copiados sem alteração em `src/motor/vocab/conceptmaps/`, com o SHA-256 de cada arquivo em `src/motor/vocab/ORIGEM.md`. O código lê esses arquivos com `motor.vocab.carregar()`; nenhum par é digitado à mão.
+
+- Código que o guia marca como sem correspondência (`unmatched`) → `None`. Quem chama decide; por exemplo, OBX-11 = N vira `dataAbsentReason`.
+- Código que não aparece na tabela → erro `CodigoForaDaTabela`, e a mensagem vai para a DLQ.
+- Na tabela 0004 → classe, só E, I, O e P têm código V3 ActCode. R, B, C, N e U ficam no próprio sistema v2-0004.
+- Na tabela 0078, o grupo de origem do ConceptMap declara o sistema `v3-ObservationInterpretation`, não `v2-0078`. Parece um erro do guia; o leitor usa só os códigos.
