@@ -1,5 +1,6 @@
 -- Inbox durável: a mensagem crua é gravada aqui antes do ACK.
 -- A coluna raw contém dado pessoal. Nunca registre essa coluna em log.
+-- Os nomes de colunas são usados por src/motor/inbox.py.
 
 -- Não existe estado 'processando'. O worker pega a mensagem empurrando next_attempt_at
 -- para o fim do prazo de posse (ADR 0001). Se cair, a mensagem volta à fila sozinha.
@@ -13,7 +14,7 @@ CREATE TABLE inbox (
     message_type    text        NOT NULL,  -- MSH-9, ex. ADT^A01
     event_time      timestamptz,           -- EVN-2, ou MSH-7 se EVN-2 vier vazio
     patient_key     text,                  -- chave de ordenação por paciente (PID-3)
-    raw             text        NOT NULL,
+    raw             bytea       NOT NULL,  -- bytes como chegaram; o charset vem do MSH-18
     status          inbox_status NOT NULL DEFAULT 'pendente',
     attempts        integer     NOT NULL DEFAULT 0,
     next_attempt_at timestamptz NOT NULL DEFAULT now(),

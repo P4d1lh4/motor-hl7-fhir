@@ -13,9 +13,9 @@ Status: aceito (2026-11-25)
 | Instala e faz parse no 3.13 | sim | sim |
 
 ## Decisão
-- `hl7==0.4.5` fixo, usado só para parse e `create_ack`.
+- `hl7==0.4.5` fixo, usado só para parse. O ACK é montado à mão (ADR 0008).
 - Enquadramento MLLP escrito à mão (`0x0B` ... `0x1C 0x0D`) sobre asyncio. É pouco código, fácil de testar com pacote partido e várias mensagens por pacote, e deixa o momento do ACK sob nosso controle.
-- Validação própria: campos obrigatórios por tipo de mensagem, com resposta AE ou AR.
+- Validação própria: campos obrigatórios por tipo de mensagem, com resposta AR (ADR 0008).
 
 ## Riscos
 - Sem release no PyPI desde 2022. Se quebrar, a superfície usada é pequena e dá para trocar.

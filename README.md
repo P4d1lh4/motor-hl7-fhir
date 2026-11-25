@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** esqueleto. Há estrutura, decisões, a migração da inbox e as tabelas de vocabulário do guia. O listener, o worker e o mapeamento ainda não têm código.
+> **Situação:** o listener MLLP funciona: recebe, grava na inbox e responde o ACK só depois do commit. O worker e o mapeamento para FHIR ainda não têm código.
 
 ## Escopo do MVP
 
@@ -34,6 +34,7 @@ O mapeamento segue o guia oficial [HL7 Version 2 to FHIR 1.0.0](https://hl7.org/
 | [0005](docs/adr/0005-biblioteca-hl7.md) | python-hl7 + MLLP próprio |
 | [0006](docs/adr/0006-bundle-de-transacao.md) | Bundle de transação com identificadores |
 | [0007](docs/adr/0007-modelos-fhir.md) | fhir.resources R4B, validação contra R4 (proposto) |
+| [0008](docs/adr/0008-ack-e-falhas-do-listener.md) | AA, AR ou nenhum ACK; banco fora do ar fecha a conexão |
 
 ## Como rodar
 
@@ -43,9 +44,17 @@ Requer Python 3.13 e Docker.
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest -q
-docker compose up -d
+docker compose up -d --build
 ```
 
+Os testes de integração usam um banco descartável `motor_teste` e só rodam com a variável abaixo (com o Compose no ar):
+
+```powershell
+$env:MOTOR_TEST_PG_URL = "postgresql://motor:motor-dev-local@127.0.0.1:5433/postgres"
+.venv\Scripts\python -m pytest -q
+```
+
+- Listener MLLP: `localhost:2575`.
 - Postgres: `localhost:5433` (banco, usuário `motor`). A migração em `migrations/` roda na primeira subida.
 - HAPI FHIR: http://localhost:8080/fhir
 
@@ -53,7 +62,9 @@ docker compose up -d
 
 ```
 src/motor/
-  mllp/        enquadramento puro (feito) e servidor asyncio
+  mllp/        enquadramento, cabeçalho, ACK e servidor asyncio (feito)
+  inbox.py     gravação idempotente (feito)
+  log.py       log só com campos permitidos (feito)
   inbox/       gravação durável
   worker/      fila, novas tentativas, DLQ
   vocab/       ConceptMaps oficiais do guia e o leitor (feito)

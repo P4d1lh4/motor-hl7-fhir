@@ -1,4 +1,4 @@
-# Serviços de apoio. listener, worker e api entram aqui quando tiverem código.
+# worker e api entram aqui quando tiverem código.
 # Senhas com valor padrão só para uso local; as portas ficam presas a 127.0.0.1.
 services:
   postgres:
@@ -17,6 +17,19 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U motor -d motor"]
       interval: 5s
       retries: 10
+
+  listener:
+    build: .
+    command: ["python", "-m", "motor.listener"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor:${POSTGRES_PASSWORD:-motor-dev-local}@postgres:5432/motor
+      MOTOR_MLLP_HOST: 0.0.0.0
+      MOTOR_MLLP_PORT: "2575"
+    ports:
+      - "127.0.0.1:2575:2575"
 
   # Banco do HAPI, separado do banco do motor. Sem ele o HAPI usa H2 em memória
   # e perde os recursos a cada reinício.

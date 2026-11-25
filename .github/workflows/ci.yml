@@ -10,6 +10,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: motor
+          POSTGRES_PASSWORD: motor-ci
+          POSTGRES_DB: motor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U motor"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      MOTOR_TEST_PG_URL: postgresql://motor:motor-ci@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
