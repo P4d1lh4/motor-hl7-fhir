@@ -137,3 +137,73 @@ def test_log_do_worker_nao_tem_conteudo(banco: str, caplog: pytest.LogCaptureFix
     assert "status=dlq" in saida
     for proibido in ("PAC0001", "TESTE", "recusado", "UTI"):
         assert proibido not in saida
+
+
+# Regressões da revisão do Codex de 2026-11-25 (commit c0025c5).
+
+
+def test_worker_que_perdeu_a_posse_nao_envia_nem_registra(banco: str) -> None:
+    id_ = gravar(banco, A01)
+    fhir = FhirFalso()
+
+    async def principal() -> None:
+        hapi = Hapi.para("http://fhir.teste/fhir", httpx.MockTransport(fhir))
+        async with AsyncConnectionPool(banco, min_size=1, max_size=2, open=False) as pool:
+            fila = Fila(pool)
+            item = await fila.pegar()
+            with psycopg.connect(banco) as conexao:  # outro worker pegou depois que a posse venceu
+                conexao.execute("UPDATE inbox SET attempts = attempts + 1")
+            await Worker(fila, hapi).processar(item)
+        await hapi.fechar()
+
+    rodar(principal)
+
+    assert fhir.bundles == []
+    assert estado(banco, id_) == ("pendente", None)
+
+
+class FilaQueFalhaAoConcluir:
+    """Entrega duas mensagens; o banco cai ao concluir a primeira."""
+
+    def __init__(self, itens: list, parar) -> None:
+        self.itens = itens
+        self.parar = parar
+        self.concluidas: list[int] = []
+
+    async def pegar(self):
+        if not self.itens:
+            self.parar.set()
+            return None
+        return self.itens.pop(0)
+
+    async def confirmar_posse(self, item, margem) -> bool:
+        return True
+
+    async def concluir(self, item) -> bool:
+        if item.id == 1:
+            raise psycopg.OperationalError("banco fora do ar")
+        self.concluidas.append(item.id)
+        return True
+
+    async def falhar(self, item, erro, permanente) -> bool:
+        raise AssertionError("não devia registrar falha")
+
+
+def test_laco_sobrevive_a_queda_do_banco_ao_concluir(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from motor import worker as modulo
+    from motor.fila import Item
+
+    monkeypatch.setattr(modulo, "ESPERA_DEPOIS_DE_ERRO", 0.01)
+    itens = [Item(1, "M1", "ADT^A01", A01, 1), Item(2, "M2", "ADT^A01", A01, 1)]
+
+    async def principal() -> list[int]:
+        parar = asyncio.Event()
+        fila = FilaQueFalhaAoConcluir(itens, parar)
+        hapi = Hapi.para("http://fhir.teste/fhir", httpx.MockTransport(FhirFalso()))
+        await asyncio.wait_for(Worker(fila, hapi).rodar(parar), 5)
+        await hapi.fechar()
+        return fila.concluidas
+
+    assert rodar(principal) == [2]

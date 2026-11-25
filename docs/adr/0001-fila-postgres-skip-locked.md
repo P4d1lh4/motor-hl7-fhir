@@ -14,7 +14,15 @@ A própria tabela `inbox` é a fila. Não usamos pg-boss, RabbitMQ nem Kafka.
 3. Se der certo, marca `concluida`. Se falhar, grava em `inbox_falha` e define `next_attempt_at` com espera crescente, ou `dlq` quando acabam as tentativas.
 4. Se o worker cair entre 1 e 3, a mensagem continua `pendente`. Quando o prazo vence, outro worker a pega de novo. A idempotência (ADR 0002) torna essa repetição segura.
 
-O prazo de posse precisa ser maior que o tempo máximo de uma chamada ao HAPI. O valor fica numa constante de configuração.
+**Proteções contra um worker atrasado** (prazo de posse de 2 min, em `motor.fila`):
+- O número da tentativa (`attempts`) é a ficha da posse: concluir, falhar e confirmar só valem com a ficha atual.
+- A operação inteira tem limite de 90 s, abaixo do prazo de posse.
+- Antes de enviar o Bundle, o worker confirma que ainda tem a posse e que ela dura pelo menos a chamada HTTP inteira (tempo limite do cliente + 5 s). Senão, não envia nem registra nada.
+- Fica uma janela: uma requisição que o servidor FHIR aplica depois do tempo limite do cliente. Fechá-la exigiria versionar todas as gravações no FHIR, não só a do Encounter.
+
+**Posses que vencem sem o worker voltar** (o worker caiu ou travou): ao chegar ao limite de tentativas, a mensagem vai para a DLQ na mesma transação que pega a próxima, em vez de ser entregue para sempre e segurar as seguintes do paciente.
+
+**Falha do banco ao concluir ou registrar a falha:** o laço registra no log e continua; a mensagem volta à fila quando a posse vence.
 
 ## Consequências
 - Um serviço a menos no Compose. A gravação da mensagem e a fila ficam no mesmo banco, então não existe mensagem confirmada que a fila não conheça.

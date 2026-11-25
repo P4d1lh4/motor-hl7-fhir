@@ -94,14 +94,14 @@ def test_pre_admissao_deixa_o_leito_planejado() -> None:
 def test_sem_cx4_usa_a_instituicao_remetente() -> None:
     paciente = mapear(a01(pid="PID|1||PAC1||SILVA^ANA"))["Patient"][0]
 
-    assert paciente.identificador.system == "http://hospital-sintetico.example/fhir/sid/mr"
+    assert paciente.identificador.system == "http://hospital-sintetico.example/hosp/fhir/sid/mr"
 
 
 def test_leito_sem_quarto_aponta_para_o_proximo_nivel() -> None:
     pv1 = "PV1|1|I|UTI^^A^HOSP" + "|" * 16 + "ATD1"
     locais = mapear(a01(pv1=pv1))["Location"]
 
-    assert [loc.identificador.value for loc in locais] == ["HOSP", "HOSP/UTI", "HOSP/UTI/A"]
+    assert [loc.identificador.value for loc in locais] == ["HOSP", "HOSP/UTI", "HOSP/UTI//A"]
 
 
 @pytest.mark.parametrize(
@@ -128,3 +128,35 @@ def test_sem_pv1() -> None:
 
     with pytest.raises(ErroDeMapeamento):
         mapear(crua)
+
+
+# Regressões da revisão do Codex de 2026-11-25 (commit c0025c5).
+
+
+def test_mesmo_numero_em_autoridades_diferentes_sao_pacientes_diferentes() -> None:
+    a = mapear(a01(pid="PID|1||PAC1^^^HOSP||SILVA^ANA"))["Patient"][0]
+    b = mapear(a01(pid="PID|1||PAC1^^^HOSP_TESTE||SOUZA^BIA"))["Patient"][0]
+
+    assert a.identificador != b.identificador
+    assert a.urn != b.urn
+
+
+def test_quarto_01_sem_leito_nao_colide_com_leito_01_sem_quarto() -> None:
+    quarto = mapear(a01(pv1="PV1|1|I|UTI^01^^HOSP" + "|" * 16 + "ATD1"))["Location"][-1]
+    leito = mapear(a01(pv1="PV1|1|I|UTI^^01^HOSP" + "|" * 16 + "ATD1"))["Location"][-1]
+
+    assert (quarto.identificador.value, leito.identificador.value) == ("HOSP/UTI/01", "HOSP/UTI//01")
+
+
+def test_barra_dentro_de_um_componente_nao_cria_nivel() -> None:
+    local = mapear(a01(pv1="PV1|1|I|UTI/NEO^01^A^HOSP" + "|" * 16 + "ATD1"))["Location"][1]
+
+    assert local.identificador.value == "HOSP/UTI%2FNEO"
+
+
+@pytest.mark.parametrize(("pv1_44", "inicio"), [("2026", "2026"), ("202611", "2026-11"),
+                                                ("20261125", "2026-11-25"),
+                                                ("202611251030", "2026-11-25T10:30:00-03:00")])
+def test_pv1_44_mantem_a_precisao_do_v2(pv1_44: str, inicio: str) -> None:
+    pv1 = "PV1|1|I|UTI^01^A^HOSP" + "|" * 16 + "ATD1" + "|" * 25 + pv1_44
+    assert mapear(a01(pv1=pv1))["Encounter"][0].corpo["period"] == {"start": inicio}

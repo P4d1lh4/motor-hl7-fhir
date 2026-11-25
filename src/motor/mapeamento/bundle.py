@@ -21,20 +21,33 @@ def montar_bundle(resultado: Resultado, encounter_atual: Mapping[str, Any] | Non
 
 
 def busca(identificador: Identificador) -> str:
-    return urlencode({"identifier": f"{identificador.system}|{identificador.value}"})
+    return urlencode({"identifier": identificador.token()})
 
 
 def aplicar_encounter(atual: Mapping[str, Any], novo: Mapping[str, Any]) -> dict:
-    """Campos do evento por cima do Encounter atual; o resto (e o `period` que o evento
-    não traz) fica como estava."""
+    """Campos do evento por cima do Encounter atual; o resto fica como estava.
+
+    `period` é mesclado campo a campo, e `identifier` por (system, value): um evento que só
+    traz o número da visita não apaga um identificador que outro sistema gravou.
+    """
     mesclado = {k: v for k, v in atual.items() if k not in ("meta", "text")}
     for chave, valor in novo.items():
         if chave == "period":
             mesclado["period"] = {**atual.get("period", {}), **valor}
+        elif chave == "identifier":
+            mesclado["identifier"] = _mesclar_identificadores(atual.get("identifier", []), valor)
         else:
             mesclado[chave] = valor
     mesclado["id"] = atual["id"]
     return mesclado
+
+
+def _mesclar_identificadores(atuais: list, novos: list) -> list:
+    def chave(i: Mapping[str, Any]) -> tuple:
+        return (i.get("system"), i.get("value"))
+
+    chaves_novas = {chave(i) for i in novos}
+    return [*(i for i in atuais if chave(i) not in chaves_novas), *novos]
 
 
 def _entrada(recurso: Recurso, encounter_atual: Mapping[str, Any] | None) -> dict:

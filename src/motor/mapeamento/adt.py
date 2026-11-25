@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from urllib.parse import quote
 
 import hl7
 
@@ -90,8 +91,10 @@ def _patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str])
 def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> list[Recurso]:
     """PV1-3 (PL) → uma Location por nível presente, a mais detalhada por último.
 
-    O identificador de cada nível é o caminho até ele (HOSP/UTI/01/A): o quarto 01 de outra
-    unidade é outro quarto (ADR 0009).
+    O identificador de cada nível é o caminho até ele, com uma posição fixa por nível
+    (instituição/ponto de cuidado/quarto/leito) e cada valor escapado: o quarto 01 de outra
+    unidade é outro quarto, e o leito 01 sem quarto (HOSP/UTI//01) não é o quarto 01
+    (HOSP/UTI/01) (ADR 0009).
     """
     pl = next(iter(repeticoes(pv1, 3)), [])
     if not any(pl):
@@ -101,9 +104,9 @@ def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str
     locais: list[Recurso] = []
     for posicao, codigo_fisico in NIVEIS_PL:
         valor = componente(pl, posicao) if posicao != 4 else autoridade
+        caminho.append(quote(valor, safe=""))
         if not valor:
             continue
-        caminho.append(valor)
         ident = identificador(autoridade, "location", "/".join(caminho), autoridades)
         corpo: dict = {
             "resourceType": "Location",

@@ -20,7 +20,7 @@ def test_bundle_de_transacao_com_put_condicional_por_identificador() -> None:
     assert paciente["request"]["method"] == "PUT"
     caminho, consulta = paciente["request"]["url"].split("?")
     assert caminho == "Patient"
-    assert parse_qs(consulta) == {"identifier": ["http://hospital-sintetico.example/fhir/sid/mr|PAC0001"]}
+    assert parse_qs(consulta) == {"identifier": ["http://hospital-sintetico.example/hosp-teste/fhir/sid/mr|PAC0001"]}
 
 
 def test_identificador_com_caracteres_especiais_e_codificado() -> None:
@@ -72,3 +72,27 @@ def test_mescla_nao_altera_o_atual() -> None:
     aplicar_encounter(atual, {"status": "in-progress", "period": {"start": "a"}})
 
     assert atual == {"id": "1", "status": "finished", "period": {"end": "b"}}
+
+
+# Regressões da revisão do Codex de 2026-11-25 (commit c0025c5).
+
+
+def test_token_escapa_os_caracteres_especiais_da_busca_fhir() -> None:
+    from motor.mapeamento import Identificador
+    from motor.mapeamento.bundle import busca
+
+    ident = Identificador("http://x.example/sid", r"PAC,0001|a$b\c")
+
+    assert ident.token() == r"http://x.example/sid|PAC\,0001\|a\$b\\c"
+    assert parse_qs(busca(ident))["identifier"] == [ident.token()]
+
+
+def test_mescla_preserva_identificadores_que_o_evento_nao_traz() -> None:
+    faturamento = {"system": "http://faturamento.example/conta", "value": "C9"}
+    visita_antiga = {"system": "http://x.example/vn", "value": "ATD1", "type": {"text": "antigo"}}
+    visita_nova = {"system": "http://x.example/vn", "value": "ATD1", "type": {"text": "visit number"}}
+    atual = {"id": "1", "identifier": [faturamento, visita_antiga]}
+
+    mesclado = aplicar_encounter(atual, {"identifier": [visita_nova]})
+
+    assert mesclado["identifier"] == [faturamento, visita_nova]

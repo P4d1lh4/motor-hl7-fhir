@@ -114,8 +114,9 @@ def test_sem_pid3_nao_tem_chave_de_paciente() -> None:
     assert ler_cabecalho(mensagem(pid3="")).chave_paciente is None
 
 
-def test_pid3_sem_componentes_usa_o_valor_e_autoridade_vazia() -> None:
-    assert ler_cabecalho(mensagem(pid3="P1")).chave_paciente == "|P1"
+def test_pid3_sem_autoridade_usa_o_msh4_como_o_mapeamento() -> None:
+    assert ler_cabecalho(mensagem(pid3="P1")).chave_paciente == "HOSP|P1"
+    assert ler_cabecalho(mensagem(pid3="P1^^^HOSP")).chave_paciente == "HOSP|P1"
 
 
 def test_msh9_sem_estrutura_de_mensagem() -> None:

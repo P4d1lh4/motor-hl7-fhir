@@ -70,6 +70,7 @@ def data_fhir(dtm: str) -> tuple[str | None, str | None]:
 
 
 def instante_fhir(dtm: str) -> str | None:
-    """DTM → dateTime FHIR com o fuso que veio (ou o de Recife)."""
-    lido = ler_dtm_local(dtm)
-    return lido[0].isoformat() if lido else None
+    """DTM → dateTime FHIR na precisão que veio: 2026, 2026-11, 2026-11-25 ou, com hora,
+    o instante completo com o fuso do DTM (ou o de Recife). Nada de dia ou hora inventados."""
+    data, hora = data_fhir(dtm)
+    return hora or data

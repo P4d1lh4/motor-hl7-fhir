@@ -12,10 +12,12 @@ from types import MappingProxyType
 from motor.mapeamento import ErroDeMapeamento, Identificador
 
 # Só autoridades sintéticas. O domínio .example é reservado (RFC 2606) e não resolve.
+# Cada autoridade tem o seu URI: duas autoridades com o mesmo URI misturariam pacientes
+# diferentes que recebessem o mesmo número. Apelido só quando for o mesmo emissor.
 AUTORIDADES: Mapping[str, str] = MappingProxyType(
     {
-        "HOSP_TESTE": "http://hospital-sintetico.example/fhir/sid",
-        "HOSP": "http://hospital-sintetico.example/fhir/sid",
+        "HOSP_TESTE": "http://hospital-sintetico.example/hosp-teste/fhir/sid",
+        "HOSP": "http://hospital-sintetico.example/hosp/fhir/sid",
     }
 )
 

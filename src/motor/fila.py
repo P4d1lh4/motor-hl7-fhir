@@ -16,6 +16,20 @@ ESPERA_MAXIMA = timedelta(minutes=10)
 MAXIMO_DE_TENTATIVAS = 8
 TAMANHO_MAXIMO_DO_ERRO = 2000
 
+# Mensagem que esgotou as tentativas por posse vencida (o worker caiu ou travou sem registrar a
+# falha) vai para a DLQ antes de qualquer nova posse; senão seria entregue para sempre e
+# seguraria as seguintes do paciente.
+_ESGOTADAS_PARA_DLQ = """
+WITH esgotadas AS (
+    UPDATE inbox
+    SET status = 'dlq', last_error = %(erro)s, updated_at = now()
+    WHERE status = 'pendente' AND attempts >= %(maximo)s AND next_attempt_at <= now()
+    RETURNING id, attempts
+)
+INSERT INTO inbox_falha (inbox_id, attempt, error)
+SELECT id, attempts, %(erro)s FROM esgotadas
+"""
+
 # A mensagem só sai se não houver outra pendente, mais antiga, do mesmo paciente (ADR 0003).
 # Uma mensagem em posse continua pendente, então segura as seguintes.
 _PEGAR = """
@@ -39,6 +53,12 @@ SET next_attempt_at = now() + %(posse)s, attempts = inbox.attempts + 1, updated_
 FROM proxima
 WHERE inbox.id = proxima.id
 RETURNING inbox.id, inbox.control_id, inbox.message_type, inbox.raw, inbox.attempts
+"""
+
+_CONFIRMAR_POSSE = """
+SELECT 1 FROM inbox
+WHERE id = %(id)s AND attempts = %(tentativa)s AND status = 'pendente'
+  AND next_attempt_at > now() + %(margem)s
 """
 
 _CONCLUIR = """
@@ -81,12 +101,23 @@ class Fila:
         self._prazo = prazo_de_posse
 
     async def pegar(self) -> Item | None:
-        async with self._pool.connection() as conexao:
+        async with self._pool.connection() as conexao, conexao.transaction():
+            await conexao.execute(
+                _ESGOTADAS_PARA_DLQ,
+                {"maximo": MAXIMO_DE_TENTATIVAS, "erro": "posse vencida em todas as tentativas"},
+            )
             cursor = await conexao.execute(_PEGAR, {"posse": self._prazo})
             linha = await cursor.fetchone()
         if linha is None:
             return None
         return Item(id=linha[0], control_id=linha[1], tipo=linha[2], crua=bytes(linha[3]), tentativa=linha[4])
+
+    async def confirmar_posse(self, item: Item, margem: timedelta) -> bool:
+        """True se a mensagem ainda é deste worker e a posse dura pelo menos mais `margem`."""
+        parametros = {"id": item.id, "tentativa": item.tentativa, "margem": margem}
+        async with self._pool.connection() as conexao:
+            cursor = await conexao.execute(_CONFIRMAR_POSSE, parametros)
+            return await cursor.fetchone() is not None
 
     async def concluir(self, item: Item) -> bool:
         """False se outro worker pegou a mensagem depois (o prazo de posse venceu)."""

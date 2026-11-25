@@ -59,7 +59,7 @@ class Cabecalho:
     remetente: Remetente
     tipo: str  # MSH-9.1^MSH-9.2, por exemplo ADT^A01
     hora_evento: datetime | None  # EVN-2, ou MSH-7 se EVN-2 vier vazio
-    chave_paciente: str | None  # autoridade|identificador do primeiro PID-3
+    chave_paciente: str | None  # autoridade (ou MSH-4)|identificador do primeiro PID-3
 
 
 def ler_cabecalho(crua: bytes) -> Cabecalho:
@@ -99,7 +99,7 @@ def ler_mensagem(crua: bytes) -> tuple[Cabecalho, hl7.Message]:
         remetente=remetente,
         tipo=tipo,
         hora_evento=_hora_evento(msg, msh, remetente),
-        chave_paciente=_chave_paciente(msg),
+        chave_paciente=_chave_paciente(msg, remetente.instituicao),
     )
     return cabecalho, msg
 
@@ -208,7 +208,9 @@ def _hora_evento(msg: hl7.Message, msh: hl7.Segment, remetente: Remetente) -> da
         raise MensagemInvalida("hora do evento inválida (EVN-2 ou MSH-7)", remetente) from erro
 
 
-def _chave_paciente(msg: hl7.Message) -> str | None:
+def _chave_paciente(msg: hl7.Message, instituicao: str) -> str | None:
+    """autoridade|identificador do primeiro PID-3. Sem CX.4, a autoridade é o MSH-4, a mesma
+    regra do mapeamento (ADR 0009): as duas formas chegam ao mesmo Patient e à mesma fila."""
     try:
         pid = msg.segment("PID")
     except KeyError:
@@ -216,4 +218,4 @@ def _chave_paciente(msg: hl7.Message) -> str | None:
     identificador = _componente(pid, 3, 1)
     if not identificador:
         return None
-    return f"{_componente(pid, 3, 4)}|{identificador}"
+    return f"{_componente(pid, 3, 4) or instituicao}|{identificador}"

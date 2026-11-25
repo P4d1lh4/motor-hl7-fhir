@@ -150,3 +150,40 @@ def test_dlq_depois_do_maximo_de_tentativas_e_libera_o_paciente(banco: str) -> N
 def test_espera_cresce_e_tem_teto() -> None:
     assert [espera_para(n).total_seconds() for n in (1, 2, 3)] == [5, 10, 20]
     assert espera_para(50) == timedelta(minutes=10)
+
+
+# Regressões da revisão do Codex de 2026-11-25 (commit c0025c5).
+
+
+def test_posses_vencidas_ate_o_limite_vao_para_a_dlq_e_liberam_o_paciente(banco: str) -> None:
+    id_ = inserir(banco, "M1", "P1")
+    inserir(banco, "M2", "P1")
+    with psycopg.connect(banco) as conexao:
+        conexao.execute("UPDATE inbox SET attempts = %s, next_attempt_at = now() - interval '1 second'"
+                        " WHERE id = %s", (MAXIMO_DE_TENTATIVAS, id_))
+
+    async def acao(fila: Fila):
+        return await fila.pegar()
+
+    seguinte = rodar(lambda: com_fila(banco, acao))
+
+    assert seguinte.control_id == "M2"
+    assert estado(banco, id_)[0] == "dlq"
+    with psycopg.connect(banco) as conexao:
+        assert conexao.execute("SELECT attempt FROM inbox_falha WHERE inbox_id = %s", (id_,)).fetchall() == [
+            (MAXIMO_DE_TENTATIVAS,)
+        ]
+
+
+def test_confirmar_posse_exige_a_ficha_e_o_prazo(banco: str) -> None:
+    inserir(banco, "M1", "P1")
+
+    async def acao(fila: Fila):
+        item = await fila.pegar()
+        com_folga = await fila.confirmar_posse(item, timedelta(seconds=30))
+        sem_folga = await fila.confirmar_posse(item, timedelta(minutes=5))
+        vencer_posse(banco)
+        vencida = await fila.confirmar_posse(item, timedelta(0))
+        return com_folga, sem_folga, vencida
+
+    assert rodar(lambda: com_fila(banco, acao)) == (True, False, False)

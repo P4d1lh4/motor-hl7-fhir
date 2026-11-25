@@ -32,7 +32,7 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | PV1-3 | location.location | uma Location por componente do PL, encadeada por partOf; o Encounter aponta para a mais detalhada; status active (planned se PV1-2 = P) | 🔀 ADR 0009 (identificador e name) |
 | PV1-19 | identifier | tipo VN (v2-0203), text "visit number"; sem CX.4, autoridade = MSH-4 | 🔀 ADR 0009 |
 | (PID) | subject | referência ao Patient da mesma mensagem (mapa de mensagem ADT_A01) | ✅ |
-| PV1-44 | period.start | | ✅ |
+| PV1-44 | period.start | na precisão do v2 (2026-11 continua 2026-11) | ✅ |
 | PV1-45 | period.end | preenchido → status finished | ✅ |
 | (evento) | status | tabela 0003: A01 in-progress, A03 finished | 🔀 ADR 0004 |
 

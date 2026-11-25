@@ -49,7 +49,7 @@ class Hapi:
         resposta = await self._enviar(
             "GET",
             tipo,
-            params={"identifier": f"{identificador.system}|{identificador.value}"},
+            params={"identifier": identificador.token()},
             headers={"Cache-Control": "no-cache"},
         )
         entradas = resposta.json().get("entry", [])
@@ -77,7 +77,11 @@ class Hapi:
 def _diagnostico(resposta: httpx.Response) -> str:
     """Texto do OperationOutcome. Pode citar valores do recurso: vai só para o banco, nunca para o log."""
     try:
-        problemas = resposta.json().get("issue", [])
-        return "; ".join(p.get("diagnostics", p.get("code", "")) for p in problemas) or resposta.text[:500]
+        corpo = resposta.json()
     except ValueError:
         return resposta.text[:500]
+    problemas = corpo.get("issue") if isinstance(corpo, dict) else None
+    if not isinstance(problemas, list):
+        return resposta.text[:500]
+    textos = [str(p.get("diagnostics") or p.get("code") or "") for p in problemas if isinstance(p, dict)]
+    return "; ".join(t for t in textos if t) or resposta.text[:500]

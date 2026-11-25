@@ -57,3 +57,24 @@ def test_servidor_inacessivel_e_transitorio() -> None:
 
     with pytest.raises(ErroTransitorio):
         com_servidor(responder, lambda h: h.transacao({}))
+
+
+def test_busca_manda_o_token_escapado() -> None:
+    vistas: list[httpx.Request] = []
+
+    def responder(requisicao: httpx.Request) -> httpx.Response:
+        vistas.append(requisicao)
+        return httpx.Response(200, json={"entry": []})
+
+    com_servidor(responder, lambda h: h.buscar("Patient", Identificador("http://s.example", "PAC,1")))
+
+    assert vistas[0].url.params["identifier"] == r"http://s.example|PAC\,1"
+
+
+@pytest.mark.parametrize("corpo", [[{"issue": "x"}], {"issue": "texto"}, {"issue": [None, 3]}, "texto"])
+def test_422_com_corpo_inesperado_continua_permanente(corpo: object) -> None:
+    def responder(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json=corpo)
+
+    with pytest.raises(ErroPermanente):
+        com_servidor(responder, lambda h: h.transacao({}))

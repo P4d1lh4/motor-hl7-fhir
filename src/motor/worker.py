@@ -15,13 +15,14 @@ import os
 import signal
 import sys
 from collections.abc import Callable, Mapping
+from datetime import timedelta
 
 import hl7
 from psycopg_pool import AsyncConnectionPool
 
 from motor import log as config_log
-from motor.fila import Fila, Item
-from motor.hapi import ErroPermanente, Hapi
+from motor.fila import PRAZO_DE_POSSE, Fila, Item
+from motor.hapi import TEMPO_LIMITE, ErroPermanente, Hapi
 from motor.mapeamento import ErroDeMapeamento, Resultado
 from motor.mapeamento.adt import mapear_adt
 from motor.mapeamento.bundle import montar_bundle
@@ -34,8 +35,18 @@ Mapeador = Callable[[Cabecalho, hl7.Message], Resultado]
 MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt}
 
 ESPERA_SEM_TRABALHO = 1.0  # segundos entre consultas quando a fila está vazia
+ESPERA_DEPOIS_DE_ERRO = 5.0  # segundos, quando o banco falha ao concluir ou registrar falha
+
+# A operação inteira (ler, mapear, buscar, enviar) termina bem antes de a posse vencer.
+LIMITE_DA_OPERACAO = PRAZO_DE_POSSE * 0.75
+# Antes de enviar, a posse precisa durar pelo menos a chamada HTTP inteira, com folga.
+MARGEM_PARA_ENVIAR = timedelta(seconds=TEMPO_LIMITE.read + 5)
 
 log = logging.getLogger("motor.worker")
+
+
+class PosseVencida(Exception):
+    """Outro worker pode ter pegado a mensagem: este não envia nem registra nada."""
 
 
 class Worker:
@@ -47,7 +58,11 @@ class Worker:
     async def processar(self, item: Item) -> None:
         dados_log = {"control_id": item.control_id, "tipo": item.tipo}
         try:
-            await self._converter(item)
+            async with asyncio.timeout(LIMITE_DA_OPERACAO.total_seconds()):
+                await self._converter(item)
+        except PosseVencida:
+            log.warning("posse vencida antes de enviar", extra={**dados_log, "status": "posse-perdida"})
+            return
         except (MensagemInvalida, ErroDeMapeamento, ErroPermanente) as erro:
             await self._falhar(item, erro, permanente=True, dados_log=dados_log)
             return
@@ -69,7 +84,14 @@ class Worker:
         for recurso in resultado.recursos:
             if recurso.tipo == "Encounter":
                 atual = await self._hapi.buscar("Encounter", recurso.identificador)
-        await self._hapi.transacao(montar_bundle(resultado, atual))
+        bundle = montar_bundle(resultado, atual)
+        # Um worker que demorou (ou ficou parado) não envia depois de perder a posse: outro
+        # pode já ter gravado uma versão mais nova. Resta a janela da própria chamada HTTP,
+        # que cabe na margem; uma requisição que o servidor aplica depois do tempo limite do
+        # cliente não é coberta por isto.
+        if not await self._fila.confirmar_posse(item, MARGEM_PARA_ENVIAR):
+            raise PosseVencida
+        await self._hapi.transacao(bundle)
 
     async def _falhar(self, item: Item, erro: Exception, permanente: bool, dados_log: dict) -> None:
         # O texto do erro vai só para o banco: pode citar valores da mensagem. O log leva o tipo.
@@ -88,7 +110,17 @@ class Worker:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(parar.wait(), ESPERA_SEM_TRABALHO)
                 continue
-            await self.processar(item)
+            try:
+                await self.processar(item)
+            except Exception as erro:  # noqa: BLE001 - banco falhou ao concluir ou registrar a falha
+                # A mensagem continua em posse e volta à fila quando o prazo vence; repetir a
+                # conversão é seguro (ADR 0002).
+                log.error(
+                    "falha ao finalizar a mensagem",
+                    extra={"control_id": item.control_id, "erro": type(erro).__name__},
+                )
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(parar.wait(), ESPERA_DEPOIS_DE_ERRO)
 
 
 async def principal(url_banco: str, url_fhir: str, quantos: int, parar: asyncio.Event) -> None:

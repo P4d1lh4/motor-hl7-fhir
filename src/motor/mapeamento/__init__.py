@@ -26,8 +26,10 @@ class Identificador:
     system: str
     value: str
 
-    def busca(self) -> str:
-        return f"identifier={self.system}|{self.value}"
+    def token(self) -> str:
+        r"""Valor do parâmetro de busca `identifier` (system|value), com o escape do FHIR:
+        \, |, $ e , dentro de um valor viram \\, \|, \$ e \, (R4, search.html#escaping)."""
+        return f"{_escapar_token(self.system)}|{_escapar_token(self.value)}"
 
     @classmethod
     def de(cls, identifier: Json) -> "Identificador":
@@ -51,6 +53,13 @@ class Resultado:
     """Recursos de uma mensagem, na ordem em que entram no Bundle."""
 
     recursos: tuple[Recurso, ...]
+
+
+def _escapar_token(texto: str) -> str:
+    # A barra invertida primeiro, para não escapar de novo as que este laço acrescenta.
+    for caractere in ("\\", "|", "$", ","):
+        texto = texto.replace(caractere, "\\" + caractere)
+    return texto
 
 
 def urn(tipo: str, identificador: Identificador) -> str:

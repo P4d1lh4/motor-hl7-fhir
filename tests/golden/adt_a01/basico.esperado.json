@@ -2,15 +2,15 @@
   {
     "tipo": "Patient",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/mr",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/mr",
       "value": "PAC0001"
     },
-    "urn": "urn:uuid:3de5bbe7-0dd0-5603-987f-ad91b92f208d",
+    "urn": "urn:uuid:2174dc7a-86de-5b2c-b090-557bfe67f0d9",
     "corpo": {
       "resourceType": "Patient",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/mr",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/mr",
           "value": "PAC0001",
           "type": {
             "coding": [
@@ -37,15 +37,15 @@
   {
     "tipo": "Location",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/location",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
       "value": "HOSP_TESTE"
     },
-    "urn": "urn:uuid:bc57d1a9-25e0-56c1-ba02-166054625000",
+    "urn": "urn:uuid:c98104e5-6146-5da7-9604-b71588c8f4db",
     "corpo": {
       "resourceType": "Location",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/location",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
           "value": "HOSP_TESTE"
         }
       ],
@@ -64,37 +64,37 @@
   {
     "tipo": "Location",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/location",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
       "value": "HOSP_TESTE/UTI"
     },
-    "urn": "urn:uuid:736b15bb-d730-5b21-bcf3-579758e9cc43",
+    "urn": "urn:uuid:408e8820-5c96-5d91-a979-61580612ff6d",
     "corpo": {
       "resourceType": "Location",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/location",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
           "value": "HOSP_TESTE/UTI"
         }
       ],
       "name": "UTI",
       "mode": "instance",
       "partOf": {
-        "reference": "urn:uuid:bc57d1a9-25e0-56c1-ba02-166054625000"
+        "reference": "urn:uuid:c98104e5-6146-5da7-9604-b71588c8f4db"
       }
     }
   },
   {
     "tipo": "Location",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/location",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
       "value": "HOSP_TESTE/UTI/01"
     },
-    "urn": "urn:uuid:50b41bef-88e2-5a23-86e9-68f79b86e7e6",
+    "urn": "urn:uuid:54901ae5-dae7-5e68-a73c-598185fa7f71",
     "corpo": {
       "resourceType": "Location",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/location",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
           "value": "HOSP_TESTE/UTI/01"
         }
       ],
@@ -109,22 +109,22 @@
         ]
       },
       "partOf": {
-        "reference": "urn:uuid:736b15bb-d730-5b21-bcf3-579758e9cc43"
+        "reference": "urn:uuid:408e8820-5c96-5d91-a979-61580612ff6d"
       }
     }
   },
   {
     "tipo": "Location",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/location",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
       "value": "HOSP_TESTE/UTI/01/A"
     },
-    "urn": "urn:uuid:fc8d6d26-3a3b-5a84-b4d6-f2674ef3a345",
+    "urn": "urn:uuid:67a2ddbe-733a-59c2-999b-9e66c2e853a0",
     "corpo": {
       "resourceType": "Location",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/location",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
           "value": "HOSP_TESTE/UTI/01/A"
         }
       ],
@@ -139,22 +139,22 @@
         ]
       },
       "partOf": {
-        "reference": "urn:uuid:50b41bef-88e2-5a23-86e9-68f79b86e7e6"
+        "reference": "urn:uuid:54901ae5-dae7-5e68-a73c-598185fa7f71"
       }
     }
   },
   {
     "tipo": "Encounter",
     "identificador": {
-      "system": "http://hospital-sintetico.example/fhir/sid/vn",
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/vn",
       "value": "ATD0001"
     },
-    "urn": "urn:uuid:33b1ba8d-77a5-5222-b9ed-b1cf63f92577",
+    "urn": "urn:uuid:3ad94980-5782-5767-b007-83cb3a8ea16a",
     "corpo": {
       "resourceType": "Encounter",
       "identifier": [
         {
-          "system": "http://hospital-sintetico.example/fhir/sid/vn",
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/vn",
           "value": "ATD0001",
           "type": {
             "coding": [
@@ -169,7 +169,7 @@
       ],
       "status": "in-progress",
       "subject": {
-        "reference": "urn:uuid:3de5bbe7-0dd0-5603-987f-ad91b92f208d"
+        "reference": "urn:uuid:2174dc7a-86de-5b2c-b090-557bfe67f0d9"
       },
       "class": {
         "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
@@ -181,7 +181,7 @@
       "location": [
         {
           "location": {
-            "reference": "urn:uuid:fc8d6d26-3a3b-5a84-b4d6-f2674ef3a345"
+            "reference": "urn:uuid:67a2ddbe-733a-59c2-999b-9e66c2e853a0"
           },
           "status": "active"
         }
