@@ -14,10 +14,6 @@ CR = 0x0D
 TAMANHO_MAXIMO_PADRAO = 1024 * 1024  # bytes por mensagem
 
 
-class ErroDeEnquadramento(ValueError):
-    """O fluxo não segue o MLLP. Quem lê o socket deve fechar a conexão."""
-
-
 @dataclass(frozen=True)
 class Decodificado:
     mensagens: tuple[bytes, ...]
@@ -25,6 +21,9 @@ class Decodificado:
     resto: bytes
     # Bytes fora de qualquer quadro (por exemplo CR/LF entre quadros), jogados fora.
     descartados: int
+    # O fluxo deixou de seguir o MLLP depois das `mensagens`. Quem lê o socket trata as
+    # mensagens completas e depois fecha a conexão.
+    erro: str | None = None
 
 
 def enquadrar(mensagem: bytes) -> bytes:
@@ -46,20 +45,23 @@ def decodificar(buffer: bytes, tamanho_maximo: int = TAMANHO_MAXIMO_PADRAO) -> D
         corpo = inicio + 1
         fim = buffer.find(EB, corpo)
         limite = fim if fim != -1 else len(buffer)
-        _conferir_corpo(buffer, corpo, limite, tamanho_maximo)
+        erro = _erro_no_corpo(buffer, corpo, limite, tamanho_maximo)
+        if erro is None and fim != -1 and fim + 1 < len(buffer) and buffer[fim + 1] != CR:
+            erro = f"fim de bloco seguido de 0x{buffer[fim + 1]:02X}, não de CR"
+        if erro is not None:
+            return Decodificado(tuple(mensagens), b"", descartados, erro)
 
         if fim == -1 or fim + 1 == len(buffer):
             # Falta o EB ou o CR que vem depois dele: espera o próximo pacote.
             return Decodificado(tuple(mensagens), buffer[inicio:], descartados)
-        if buffer[fim + 1] != CR:
-            raise ErroDeEnquadramento(f"fim de bloco seguido de 0x{buffer[fim + 1]:02X}, não de CR")
 
         mensagens.append(buffer[corpo:fim])
         pos = fim + 2
 
 
-def _conferir_corpo(buffer: bytes, corpo: int, limite: int, tamanho_maximo: int) -> None:
+def _erro_no_corpo(buffer: bytes, corpo: int, limite: int, tamanho_maximo: int) -> str | None:
     if buffer.find(SB, corpo, limite) != -1:
-        raise ErroDeEnquadramento("novo início de bloco dentro de um quadro aberto")
+        return "novo início de bloco dentro de um quadro aberto"
     if limite - corpo > tamanho_maximo:
-        raise ErroDeEnquadramento(f"mensagem passa de {tamanho_maximo} bytes")
+        return f"mensagem passa de {tamanho_maximo} bytes"
+    return None

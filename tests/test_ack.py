@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
 import hl7
+import pytest
 
 from motor.mllp.ack import CodigoAck, montar_ack, novo_id_ack
-from motor.mllp.cabecalho import Remetente
+from motor.mllp.cabecalho import Remetente, ler_cabecalho
 
 AGORA = datetime(2026, 11, 25, 13, 30, tzinfo=UTC)
 REMETENTE = Remetente(
@@ -51,3 +52,29 @@ def test_id_do_ack_cabe_no_msh10_e_nao_repete() -> None:
 
     assert len(ids) == 1000
     assert all(len(i) == 20 for i in ids)
+
+
+# Regressões da revisão do Codex de 2026-11-25.
+
+
+@pytest.mark.parametrize(("msh18", "codec"), [("UNICODE UTF-8", "utf-8"), ("8859/1", "latin-1")])
+def test_ack_com_acento_no_remetente_sai_no_charset_dele(msh18: str, codec: str) -> None:
+    crua = f"MSH|^~\\&|RECEPÇÃO|H|M|H|20261125||ADT^A01|X1|P|2.5.1||||||{msh18}\r".encode(codec)
+    remetente = ler_cabecalho(crua).remetente
+
+    ack = hl7.parse(montar_ack(CodigoAck.ACEITA, remetente, AGORA, "A1").decode(codec))
+
+    assert str(ack.segment("MSH")(5)) == "RECEPÇÃO"
+    assert str(ack.segment("MSH")(18)) == msh18
+    assert str(ack.segment("MSA")) == "MSA|AA|X1|"
+
+
+def test_ack_usa_os_delimitadores_do_remetente() -> None:
+    crua = b"MSH*#~\\&*HIS|UNIDADE*H*M*H*20261125**ADT#A01*X1*P*2.5.1\r"
+    remetente = ler_cabecalho(crua).remetente
+
+    ack = hl7.parse(montar_ack(CodigoAck.REJEITADA, remetente, AGORA, "A1", "a*b").decode("ascii"))
+
+    assert str(ack.segment("MSH")(5)) == "HIS|UNIDADE"
+    assert str(ack.segment("MSH")(9)) == "ACK#A01#ACK"
+    assert str(ack.segment("MSA")(3)) == r"a\F\b"

@@ -8,7 +8,6 @@ from motor.mllp.framing import (
     CR,
     EB,
     SB,
-    ErroDeEnquadramento,
     decodificar,
     enquadrar,
 )
@@ -124,19 +123,32 @@ def test_conexao_que_cai_no_meio_deixa_mensagem_incompleta_no_resto() -> None:
 
 
 def test_fim_de_bloco_seguido_de_outro_byte_e_erro() -> None:
-    with pytest.raises(ErroDeEnquadramento):
-        decodificar(bytes([SB]) + MSG_A + bytes([EB]) + b"X")
+    resultado = decodificar(bytes([SB]) + MSG_A + bytes([EB]) + b"X")
+
+    assert resultado.erro is not None
+    assert resultado.mensagens == ()
+    assert resultado.resto == b""
 
 
 def test_novo_inicio_de_bloco_dentro_de_um_quadro_aberto_e_erro() -> None:
-    with pytest.raises(ErroDeEnquadramento):
-        decodificar(bytes([SB]) + MSG_A[:20] + enquadrar(MSG_B))
+    assert decodificar(bytes([SB]) + MSG_A[:20] + enquadrar(MSG_B)).erro is not None
+
+
+def test_mensagens_completas_antes_do_erro_sao_entregues() -> None:
+    # O servidor trata (e confirma) as mensagens boas antes de fechar a conexão.
+    resultado = decodificar(enquadrar(MSG_A) + enquadrar(MSG_B) + bytes([SB]) + b"ruim" + bytes([EB]) + b"X")
+
+    assert resultado.mensagens == (MSG_A, MSG_B)
+    assert resultado.erro is not None
+
+
+def test_fluxo_valido_nao_tem_erro() -> None:
+    assert decodificar(enquadrar(MSG_A) + enquadrar(MSG_B)[:5]).erro is None
 
 
 def test_mensagem_acima_do_limite_e_erro_antes_de_chegar_ao_fim() -> None:
     # Sem limite, um remetente que nunca manda o fim de bloco esgota a memória.
-    with pytest.raises(ErroDeEnquadramento):
-        decodificar(bytes([SB]) + b"x" * 101, tamanho_maximo=100)
+    assert decodificar(bytes([SB]) + b"x" * 101, tamanho_maximo=100).erro is not None
 
 
 def test_mensagem_no_limite_e_aceita() -> None:

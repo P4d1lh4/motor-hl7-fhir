@@ -202,3 +202,16 @@ def test_log_nao_tem_conteudo_da_mensagem(
     assert "control_id=M1" in saida
     for proibido in ("SIGILOSO", "TESTE", "P1", "PID", "HOSP"):
         assert proibido not in saida
+
+
+def test_mensagem_boa_antes_de_um_quadro_ruim_no_mesmo_pacote_recebe_aa() -> None:
+    gravar = GravacaoFalsa()
+
+    async def cenario(leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
+        escritor.write(enquadrar(adt("M1")) + b"" + adt("M2") + b"X")
+        [ack] = await ler_acks(leitor, 1)
+        assert msa(ack) == ("AA", "M1")
+        assert await asyncio.wait_for(leitor.read(4096), ESPERA) == b""
+
+    com_servidor(gravar, cenario)
+    assert gravar.recebidas == [adt("M1")]

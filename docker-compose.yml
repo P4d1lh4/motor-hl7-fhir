@@ -25,7 +25,9 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      MOTOR_DATABASE_URL: postgresql://motor:${POSTGRES_PASSWORD:-motor-dev-local}@postgres:5432/motor
+      # Senha fora da URI: assim ela não precisa de codificação (o libpq lê PGPASSWORD).
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
       MOTOR_MLLP_HOST: 0.0.0.0
       MOTOR_MLLP_PORT: "2575"
     ports:

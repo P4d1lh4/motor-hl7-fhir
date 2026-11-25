@@ -14,36 +14,44 @@ FUSO_PADRAO = timezone(timedelta(hours=-3))
 
 TIPOS_ACEITOS = frozenset({"ADT^A01", "ADT^A03", "ORU^R01"})
 
-# MSH-18 → codec Python. Vazio: UTF-8 (as mensagens sintéticas do projeto são UTF-8).
+# MSH-18 (primeira repetição) → codec Python. Vazio: UTF-8 (as mensagens do projeto são UTF-8).
 CHARSETS = {"": "utf-8", "UNICODE UTF-8": "utf-8", "8859/1": "latin-1", "ASCII": "ascii"}
+
+DELIMITADORES_PADRAO = "|^~\\&"  # MSH-1 seguido de MSH-2
 
 _DTM = re.compile(
     r"^(?P<data>\d{4}(?:\d{2}(?:\d{2}(?:\d{2}(?:\d{2}(?:\d{2})?)?)?)?)?)"
     r"(?:\.(?P<fracao>\d{1,4}))?"
-    r"(?P<fuso>[+-]\d{4})?$"
+    r"(?:(?P<sinal>[+-])(?P<fuso_h>\d{2})(?P<fuso_m>\d{2}))?$"
 )
+_FUSO_MAXIMO_HORAS = 14
 
 
 class MensagemInvalida(ValueError):
-    """A mensagem não pode ser aceita. O texto vai no MSA-3 e no log, então nunca inclui conteúdo."""
+    """A mensagem não pode ser aceita.
 
-    def __init__(self, motivo: str, cabecalho_parcial: "Remetente | None" = None) -> None:
+    O motivo vai no MSA-3 e no log, então é sempre um texto fixo: nomeia o campo, nunca o valor.
+    """
+
+    def __init__(self, motivo: str, remetente: "Remetente | None" = None) -> None:
         super().__init__(motivo)
         self.motivo = motivo
-        self.remetente = cabecalho_parcial
+        self.remetente = remetente
 
 
 @dataclass(frozen=True)
 class Remetente:
     """O mínimo para montar um ACK, mesmo de uma mensagem que vai ser rejeitada."""
 
-    aplicacao: str  # MSH-3
+    aplicacao: str  # MSH-3, como veio (com os delimitadores do remetente)
     instituicao: str  # MSH-4
     aplicacao_destino: str  # MSH-5
     instituicao_destino: str  # MSH-6
     control_id: str  # MSH-10
     evento: str  # MSH-9.2
     versao: str  # MSH-12
+    delimitadores: str = DELIMITADORES_PADRAO  # MSH-1 + MSH-2, para o ACK usar os mesmos
+    charset: str = ""  # primeira repetição do MSH-18, para o ACK usar o mesmo
 
 
 @dataclass(frozen=True)
@@ -55,12 +63,14 @@ class Cabecalho:
 
 
 def ler_cabecalho(crua: bytes) -> Cabecalho:
-    texto = _decodificar(crua)
+    delimitadores = _delimitadores(crua)
+    charset = _msh18(crua, delimitadores)
+    texto = _decodificar(crua, charset)
     try:
         msg = hl7.parse(texto)
         msh = msg.segment("MSH")
-    except (KeyError, IndexError, ValueError) as erro:
-        raise MensagemInvalida("mensagem sem segmento MSH legível") from erro
+    except Exception as erro:
+        raise MensagemInvalida("segmento MSH ilegível") from erro
 
     remetente = Remetente(
         aplicacao=_campo(msh, 3),
@@ -70,13 +80,15 @@ def ler_cabecalho(crua: bytes) -> Cabecalho:
         control_id=_campo(msh, 10),
         evento=_componente(msh, 9, 2),
         versao=_campo(msh, 12),
+        delimitadores=delimitadores,
+        charset=charset,
     )
     if not remetente.control_id:
         raise MensagemInvalida("MSH-10 vazio", remetente)
 
     tipo = f"{_componente(msh, 9, 1)}^{remetente.evento}"
     if tipo not in TIPOS_ACEITOS:
-        raise MensagemInvalida(f"tipo de mensagem não suportado: {tipo}", remetente)
+        raise MensagemInvalida("tipo de mensagem (MSH-9) não suportado", remetente)
 
     return Cabecalho(
         remetente=remetente,
@@ -87,7 +99,7 @@ def ler_cabecalho(crua: bytes) -> Cabecalho:
 
 
 def ler_dtm(valor: str) -> datetime | None:
-    """Converte um DTM do v2 (YYYY[MM[DD[HH[MM[SS[.S[S[S[S]]]]]]]]][+/-ZZZZ]) em datetime com fuso."""
+    """Converte um DTM do v2 (YYYY[MM[DD[HH[MM[SS[.S[S[S[S]]]]]]]]][+/-ZZZZ]) em datetime UTC."""
     if not valor:
         return None
     casamento = _DTM.match(valor)
@@ -97,35 +109,59 @@ def ler_dtm(valor: str) -> datetime | None:
     partes = [int(data[0:4])] + [int(data[i : i + 2]) for i in range(4, len(data), 2)]
     ano, mes, dia, hora, minuto, segundo = partes + [1, 1, 0, 0, 0][len(partes) - 1 :]
     micro = int((casamento["fracao"] or "0").ljust(6, "0"))
-    fuso = FUSO_PADRAO
-    if casamento["fuso"]:
-        sinal = -1 if casamento["fuso"][0] == "-" else 1
-        horas, minutos = int(casamento["fuso"][1:3]), int(casamento["fuso"][3:5])
-        fuso = timezone(sinal * timedelta(hours=horas, minutes=minutos))
-    return datetime(ano, mes, dia, hora, minuto, segundo, micro, tzinfo=fuso).astimezone(UTC)
+    try:
+        local = datetime(ano, mes, dia, hora, minuto, segundo, micro, tzinfo=_fuso(casamento))
+        return local.astimezone(UTC)
+    except OverflowError as erro:  # por exemplo 9999-12-31 23:59 em UTC−3 passa do ano 9999
+        raise ValueError("DTM fora do intervalo") from erro
 
 
-def _decodificar(crua: bytes) -> str:
-    charset = _msh18(crua)
-    codec = CHARSETS.get(charset)
-    if codec is None:
-        raise MensagemInvalida(f"MSH-18 não suportado: {charset}")
+def _fuso(casamento: re.Match[str]) -> timezone:
+    if not casamento["sinal"]:
+        return FUSO_PADRAO
+    horas, minutos = int(casamento["fuso_h"]), int(casamento["fuso_m"])
+    if horas > _FUSO_MAXIMO_HORAS or minutos >= 60:
+        raise ValueError("fuso do DTM inválido")
+    sinal = -1 if casamento["sinal"] == "-" else 1
+    return timezone(sinal * timedelta(hours=horas, minutes=minutos))
+
+
+def _primeira_linha(crua: bytes) -> bytes:
+    return crua.split(b"\r", 1)[0]
+
+
+def _delimitadores(crua: bytes) -> str:
+    """MSH-1 e MSH-2, lidos dos bytes e conferidos antes de chamar o parser."""
+    if not crua.startswith(b"MSH") or len(crua) < 9:
+        raise MensagemInvalida("mensagem não começa com MSH")
+    separador = crua[3:4]
+    codificacao = _primeira_linha(crua)[4:].split(separador, 1)[0]
+    todos = separador + codificacao
+    if len(codificacao) != 4 or len(set(todos)) != len(todos) or not todos.isascii():
+        raise MensagemInvalida("delimitadores do MSH (MSH-1, MSH-2) inválidos")
+    if any(chr(b).isalnum() or chr(b).isspace() for b in todos):
+        raise MensagemInvalida("delimitadores do MSH (MSH-1, MSH-2) inválidos")
+    return todos.decode("ascii")
+
+
+def _msh18(crua: bytes, delimitadores: str) -> str:
+    """Primeira repetição do MSH-18, lida dos bytes: o charset vem antes da decodificação."""
+    separador, componente, repeticao = delimitadores[0], delimitadores[1], delimitadores[2]
+    campos = _primeira_linha(crua).split(separador.encode("ascii"))
+    # campos[0] é "MSH" e o separador é o próprio MSH-1, então MSH-n fica em campos[n - 1].
+    valor = campos[17].decode("ascii", errors="replace") if len(campos) > 17 else ""
+    primeiro = valor.split(repeticao)[0].split(componente)[0].strip()
+    if primeiro not in CHARSETS:
+        raise MensagemInvalida("charset (MSH-18) não suportado")
+    return primeiro
+
+
+def _decodificar(crua: bytes, charset: str) -> str:
+    codec = CHARSETS[charset]
     try:
         return crua.decode(codec)
     except UnicodeDecodeError as erro:
-        raise MensagemInvalida(f"bytes inválidos para {codec}") from erro
-
-
-def _msh18(crua: bytes) -> str:
-    # Lido direto dos bytes: é preciso saber o charset antes de decodificar.
-    if not crua.startswith(b"MSH") or len(crua) < 4:
-        raise MensagemInvalida("mensagem não começa com MSH")
-    separador = crua[3:4]
-    primeira_linha = crua.split(b"\r", 1)[0]
-    campos = primeira_linha.split(separador)
-    # campos[0] é "MSH" e o próprio separador é o MSH-1, então MSH-n fica em campos[n - 1].
-    valor = campos[17] if len(campos) > 17 else b""
-    return valor.decode("ascii", errors="replace").split("^")[0].strip()
+        raise MensagemInvalida("bytes inválidos para o charset (MSH-18)") from erro
 
 
 def _campo(segmento: hl7.Segment, n: int) -> str:

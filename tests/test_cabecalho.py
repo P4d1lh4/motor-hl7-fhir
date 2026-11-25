@@ -120,3 +120,53 @@ def test_pid3_sem_componentes_usa_o_valor_e_autoridade_vazia() -> None:
 
 def test_msh9_sem_estrutura_de_mensagem() -> None:
     assert ler_cabecalho(mensagem(msh9="ADT^A03")).tipo == "ADT^A03"
+
+
+# Regressões da revisão do Codex de 2026-11-25.
+
+
+def test_msh2_com_delimitador_repetido_vira_ar_e_nao_excecao_do_parser() -> None:
+    with pytest.raises(MensagemInvalida):
+        ler_cabecalho(b"MSH|^^\\&|HIS|H|M|H|20261125||ADT^A01|X1|P|2.5.1\r")
+
+
+def test_msh18_com_repeticao_usa_a_primeira() -> None:
+    cab = ler_cabecalho(mensagem(msh18="8859/1~ASCII"))
+
+    assert cab.remetente.charset == "8859/1"
+
+
+@pytest.mark.parametrize("valor", ["20261125103000+0060", "20261125103000+1500"])
+def test_dtm_com_fuso_impossivel(valor: str) -> None:
+    with pytest.raises(ValueError):
+        ler_dtm(valor)
+
+
+def test_dtm_que_estoura_o_ano_9999_em_utc_vira_ar() -> None:
+    with pytest.raises(MensagemInvalida):
+        ler_cabecalho(mensagem(evn2="99991231235959"))
+
+
+@pytest.mark.parametrize(
+    "crua",
+    [
+        mensagem(msh9="P123456^A01"),
+        mensagem(msh18="P123456"),
+    ],
+    ids=["msh9", "msh18"],
+)
+def test_motivo_da_rejeicao_nao_repete_o_valor_recebido(crua: bytes) -> None:
+    with pytest.raises(MensagemInvalida) as erro:
+        ler_cabecalho(crua)
+
+    assert "P123456" not in erro.value.motivo
+
+
+def test_guarda_os_delimitadores_do_remetente() -> None:
+    crua = b"MSH*#~\\&*HIS|UNIDADE*H*M*H*20261125**ADT#A01*X1*P*2.5.1\r"
+
+    cab = ler_cabecalho(crua)
+
+    assert cab.remetente.delimitadores == r"*#~\&"
+    assert cab.remetente.aplicacao == "HIS|UNIDADE"
+    assert cab.tipo == "ADT^A01"

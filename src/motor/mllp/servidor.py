@@ -12,12 +12,7 @@ from datetime import UTC, datetime
 
 from motor.mllp.ack import CodigoAck, montar_ack, novo_id_ack
 from motor.mllp.cabecalho import Cabecalho, MensagemInvalida, ler_cabecalho
-from motor.mllp.framing import (
-    TAMANHO_MAXIMO_PADRAO,
-    ErroDeEnquadramento,
-    decodificar,
-    enquadrar,
-)
+from motor.mllp.framing import TAMANHO_MAXIMO_PADRAO, decodificar, enquadrar
 
 Gravar = Callable[[Cabecalho, bytes], Awaitable[bool]]
 Relogio = Callable[[], datetime]
@@ -77,10 +72,11 @@ async def tratar_conexao(
                     return
                 escritor.write(enquadrar(ack))
                 await escritor.drain()
+            if resultado.erro:
+                log.warning("erro de enquadramento; conexão fechada", extra={"motivo": resultado.erro})
+                return
         if resto:
             log.warning("conexão encerrada com mensagem incompleta", extra={"status": "incompleta"})
-    except ErroDeEnquadramento as erro:
-        log.warning("erro de enquadramento; conexão fechada", extra={"motivo": str(erro)})
     except ConnectionError as erro:
         log.info("conexão perdida", extra={"erro": type(erro).__name__})
     finally:
