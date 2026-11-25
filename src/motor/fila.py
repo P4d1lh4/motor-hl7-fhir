@@ -1,12 +1,15 @@
 """Fila de trabalho sobre a própria inbox (ADR 0001).
 
 Pegar uma mensagem não muda o status: empurra `next_attempt_at` para o fim do prazo de
-posse e soma 1 em `attempts`. Se o worker cair, a mensagem volta à fila quando o prazo vence.
-O número da tentativa serve de ficha: concluir ou falhar só vale para quem pegou por último.
+posse, soma 1 em `attempts` e grava uma ficha nova (`posse`, um uuid). Se o worker cair, a
+mensagem volta à fila quando o prazo vence. Concluir, falhar ou confirmar só vale com a ficha
+de quem pegou por último. A ficha não é o número da tentativa: o reprocessamento da DLQ zera
+as tentativas, e uma ficha que se repete deixaria um worker antigo agir sobre a posse de outro.
 """
 
 from dataclasses import dataclass
 from datetime import timedelta
+from uuid import UUID
 
 from psycopg_pool import AsyncConnectionPool
 
@@ -49,21 +52,22 @@ WITH proxima AS (
     FOR UPDATE SKIP LOCKED
 )
 UPDATE inbox
-SET next_attempt_at = now() + %(posse)s, attempts = inbox.attempts + 1, updated_at = now()
+SET next_attempt_at = now() + %(posse)s, attempts = inbox.attempts + 1, posse = gen_random_uuid(),
+    updated_at = now()
 FROM proxima
 WHERE inbox.id = proxima.id
-RETURNING inbox.id, inbox.control_id, inbox.message_type, inbox.raw, inbox.attempts
+RETURNING inbox.id, inbox.control_id, inbox.message_type, inbox.raw, inbox.attempts, inbox.posse
 """
 
 _CONFIRMAR_POSSE = """
 SELECT 1 FROM inbox
-WHERE id = %(id)s AND attempts = %(tentativa)s AND status = 'pendente'
+WHERE id = %(id)s AND posse = %(ficha)s AND status = 'pendente'
   AND next_attempt_at > now() + %(margem)s
 """
 
 _CONCLUIR = """
-UPDATE inbox SET status = 'concluida', last_error = NULL, updated_at = now()
-WHERE id = %(id)s AND attempts = %(tentativa)s AND status = 'pendente'
+UPDATE inbox SET status = 'concluida', last_error = NULL, posse = NULL, updated_at = now()
+WHERE id = %(id)s AND posse = %(ficha)s AND status = 'pendente'
 """
 
 _REGISTRAR_FALHA = """
@@ -75,8 +79,9 @@ UPDATE inbox
 SET status = CASE WHEN %(para_dlq)s THEN 'dlq'::inbox_status ELSE 'pendente'::inbox_status END,
     next_attempt_at = now() + %(espera)s,
     last_error = %(erro)s,
+    posse = NULL,
     updated_at = now()
-WHERE id = %(id)s AND attempts = %(tentativa)s AND status = 'pendente'
+WHERE id = %(id)s AND posse = %(ficha)s AND status = 'pendente'
 """
 
 
@@ -87,6 +92,7 @@ class Item:
     tipo: str
     crua: bytes
     tentativa: int
+    ficha: UUID  # identifica esta posse; muda a cada vez que a mensagem é pega
 
 
 def espera_para(tentativa: int) -> timedelta:
@@ -110,11 +116,13 @@ class Fila:
             linha = await cursor.fetchone()
         if linha is None:
             return None
-        return Item(id=linha[0], control_id=linha[1], tipo=linha[2], crua=bytes(linha[3]), tentativa=linha[4])
+        return Item(
+            id=linha[0], control_id=linha[1], tipo=linha[2], crua=bytes(linha[3]), tentativa=linha[4], ficha=linha[5]
+        )
 
     async def confirmar_posse(self, item: Item, margem: timedelta) -> bool:
         """True se a mensagem ainda é deste worker e a posse dura pelo menos mais `margem`."""
-        parametros = {"id": item.id, "tentativa": item.tentativa, "margem": margem}
+        parametros = {"id": item.id, "ficha": item.ficha, "margem": margem}
         async with self._pool.connection() as conexao:
             cursor = await conexao.execute(_CONFIRMAR_POSSE, parametros)
             return await cursor.fetchone() is not None
@@ -122,7 +130,7 @@ class Fila:
     async def concluir(self, item: Item) -> bool:
         """False se outro worker pegou a mensagem depois (o prazo de posse venceu)."""
         async with self._pool.connection() as conexao:
-            cursor = await conexao.execute(_CONCLUIR, {"id": item.id, "tentativa": item.tentativa})
+            cursor = await conexao.execute(_CONCLUIR, {"id": item.id, "ficha": item.ficha})
             return cursor.rowcount == 1
 
     async def falhar(self, item: Item, erro: str, permanente: bool) -> bool:
@@ -133,6 +141,7 @@ class Fila:
         para_dlq = permanente or item.tentativa >= MAXIMO_DE_TENTATIVAS
         parametros = {
             "id": item.id,
+            "ficha": item.ficha,
             "tentativa": item.tentativa,
             "erro": erro[:TAMANHO_MAXIMO_DO_ERRO],
             "para_dlq": para_dlq,

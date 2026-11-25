@@ -9,18 +9,21 @@ from conftest import rodar
 from psycopg_pool import AsyncConnectionPool
 
 from motor.admin.api import criar_app
+from motor.migrar import versao_esperada
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
-def inserir(url: str, control_id: str, status: str, tipo: str = "ADT^A01", erro: str | None = None) -> int:
+def inserir(url: str, control_id: str, status: str, tipo: str = "ADT^A01", erro: str | None = None,
+            paciente: str | None = None) -> int:
+    """Cada mensagem é de um paciente diferente, salvo quando o teste diz qual."""
     with psycopg.connect(url) as conexao:
         id_ = conexao.execute(
             "INSERT INTO inbox (sending_app, sending_fac, control_id, message_type, patient_key, raw,"
             " status, attempts, last_error)"
-            " VALUES ('HIS', 'H', %s, %s, 'H|P1', 'PID|1||SIGILOSO', %s, 3, %s) RETURNING id",
-            (control_id, tipo, status, erro),
+            " VALUES ('HIS', 'H', %s, %s, %s, 'PID|1||SIGILOSO', %s, 3, %s) RETURNING id",
+            (control_id, tipo, paciente or f"H|{control_id}", status, erro),
         ).fetchone()[0]
         if erro:
             conexao.execute("INSERT INTO inbox_falha (inbox_id, attempt, error) VALUES (%s, 3, %s)", (id_, erro))
@@ -70,7 +73,7 @@ def test_saude_nao_exige_token(banco: str) -> None:
     resposta = chamar(banco, lambda c: c.get("/saude"))
 
     assert resposta.status_code == 200
-    assert resposta.json()["dados"] == {"status": "ok"}
+    assert resposta.json()["dados"] == {"status": "ok", "esquema": versao_esperada()}
 
 
 def test_lista_so_a_dlq_sem_mensagem_crua_nem_paciente(banco: str) -> None:
@@ -84,7 +87,7 @@ def test_lista_so_a_dlq_sem_mensagem_crua_nem_paciente(banco: str) -> None:
     [item] = resposta.json()["dados"]
     assert (item["id"], item["control_id"], item["last_error"]) == (na_dlq, "M1", "ErroDeMapeamento: PV1-19 vazio")
     assert "SIGILOSO" not in resposta.text
-    assert "H|P1" not in resposta.text
+    assert "H|M1" not in resposta.text
 
 
 def test_lista_pagina_por_id(banco: str) -> None:

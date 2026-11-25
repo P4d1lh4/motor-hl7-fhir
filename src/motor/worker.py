@@ -18,9 +18,11 @@ from collections.abc import Callable, Mapping
 from datetime import timedelta
 
 import hl7
+import psycopg
 from psycopg_pool import AsyncConnectionPool
 
 from motor import log as config_log
+from motor import migrar
 from motor.fila import PRAZO_DE_POSSE, Fila, Item
 from motor.hapi import TEMPO_LIMITE, ErroPermanente, Hapi
 from motor.mapeamento import ErroDeMapeamento, Resultado
@@ -140,6 +142,11 @@ def main() -> None:
     url_fhir = os.environ.get("MOTOR_FHIR_URL")
     if not url_banco or not url_fhir:
         sys.exit("defina MOTOR_DATABASE_URL e MOTOR_FHIR_URL")
+    with psycopg.connect(url_banco) as conexao:
+        try:
+            migrar.exigir_versao(conexao)
+        except RuntimeError as erro:
+            sys.exit(str(erro))
     quantos = int(os.environ.get("MOTOR_WORKERS", "1"))
 
     async def com_sinais() -> None:

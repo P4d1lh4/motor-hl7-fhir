@@ -8,4 +8,4 @@ Briefing do projeto: ../carreira/projetos-portfolio/motor-hl7-fhir.md
 - Dados 100% sintéticos. Nunca CPF ou CNS reais, nem em exemplo.
 - Todo número do README vem de um script que o reproduz.
 - Python 3.13, ruff, pytest. Versão do HL7 v2 fixa: 2.5.1.
-- Migrações: até o primeiro deploy fora desta máquina, `migrations/001_inbox.sql` pode ser editada no lugar (recriando o volume local). Depois disso, toda mudança de schema é um arquivo novo, que converte os dados existentes.
+- Migrações em `src/motor/migracoes/`, aplicadas por `python -m motor.migrar` (registro em `schema_migracoes`). Arquivo aplicado não se edita: mudança de schema é arquivo novo, que converte os dados existentes.

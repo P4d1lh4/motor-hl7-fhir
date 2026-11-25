@@ -10,7 +10,6 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - ./migrations:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       # Por TCP: durante a inicialização o servidor temporário só escuta no socket Unix.
@@ -18,12 +17,23 @@ services:
       interval: 5s
       retries: 10
 
+  # Roda as migrações e sai. Os serviços que usam o banco só sobem depois que ela termina bem.
+  migrar:
+    build: .
+    command: ["python", "-m", "motor.migrar"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+
   listener:
     build: .
     command: ["python", "-m", "motor.listener"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
     environment:
       # Senha fora da URI: assim ela não precisa de codificação (o libpq lê PGPASSWORD).
       MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
@@ -37,8 +47,8 @@ services:
     build: .
     command: ["python", "-m", "motor.worker"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
       hapi:
         condition: service_started
     environment:
@@ -51,8 +61,8 @@ services:
     build: .
     command: ["python", "-m", "motor.admin"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
     environment:
       MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
       PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}

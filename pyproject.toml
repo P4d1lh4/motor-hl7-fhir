@@ -39,4 +39,4 @@ line-length = 100
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-motor = ["vocab/conceptmaps/*.json"]
+motor = ["vocab/conceptmaps/*.json", "migracoes/*.sql"]

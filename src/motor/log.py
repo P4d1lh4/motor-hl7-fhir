@@ -5,7 +5,7 @@ Os textos das chamadas de log são fixos; nada da mensagem HL7 entra neles.
 
 import logging
 
-CAMPOS_PERMITIDOS = ("control_id", "tipo", "status", "motivo", "erro", "descartados")
+CAMPOS_PERMITIDOS = ("control_id", "tipo", "status", "motivo", "erro", "descartados", "rota")
 
 # Bibliotecas que escrevem dado pessoal no texto do log: o httpx registra cada URL em INFO, e a
 # busca por identificador leva o prontuário ou o atendimento na URL.

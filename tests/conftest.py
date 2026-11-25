@@ -7,13 +7,13 @@ MOTOR_TEST_PG_URL (um usuário que pode criar bancos). Sem a variável, eles sã
 import asyncio
 import os
 from collections.abc import Awaitable, Callable, Iterator
-from pathlib import Path
 
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-MIGRACOES = Path(__file__).parents[1] / "migrations"
+from motor import migrar
+
 BANCO_DE_TESTE = "motor_teste"
 
 
@@ -35,9 +35,7 @@ def url_banco_de_teste() -> Iterator[str]:
         admin.execute(f"DROP DATABASE IF EXISTS {BANCO_DE_TESTE} WITH (FORCE)")
         admin.execute(f"CREATE DATABASE {BANCO_DE_TESTE}")
     url = make_conninfo(**{**conninfo_to_dict(url_admin), "dbname": BANCO_DE_TESTE})
-    with psycopg.connect(url, autocommit=True) as conexao:
-        for migracao in sorted(MIGRACOES.glob("*.sql")):
-            conexao.execute(migracao.read_text(encoding="utf-8"))
+    migrar.aplicar(url)
     yield url
     with psycopg.connect(url_admin, autocommit=True) as admin:
         admin.execute(f"DROP DATABASE IF EXISTS {BANCO_DE_TESTE} WITH (FORCE)")

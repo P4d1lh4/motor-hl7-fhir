@@ -34,6 +34,7 @@ def main() -> None:
         host=os.environ.get("MOTOR_ADMIN_HOST", "127.0.0.1"),
         port=int(os.environ.get("MOTOR_ADMIN_PORT", PORTA_PADRAO)),
         log_config=None,  # usa o log configurado acima (sem dado pessoal)
+        access_log=False,  # a API registra método, rota e status, sem a query
         server_header=False,
     )
     # SelectorEventLoop: o psycopg assíncrono não roda no ProactorEventLoop do Windows.

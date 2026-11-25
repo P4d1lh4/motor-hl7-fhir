@@ -10,9 +10,11 @@ import logging
 import os
 import sys
 
+import psycopg
 from psycopg_pool import AsyncConnectionPool
 
 from motor import log as config_log
+from motor import migrar
 from motor.inbox import Inbox
 from motor.mllp import servidor
 
@@ -36,6 +38,11 @@ def main() -> None:
     url_banco = os.environ.get("MOTOR_DATABASE_URL")
     if not url_banco:
         sys.exit("defina MOTOR_DATABASE_URL")
+    with psycopg.connect(url_banco) as conexao:
+        try:
+            migrar.exigir_versao(conexao)
+        except RuntimeError as erro:
+            sys.exit(str(erro))
     host = os.environ.get("MOTOR_MLLP_HOST", "127.0.0.1")
     porta = int(os.environ.get("MOTOR_MLLP_PORT", PORTA_PADRAO))
     # SelectorEventLoop: o psycopg assíncrono não roda no ProactorEventLoop do Windows.

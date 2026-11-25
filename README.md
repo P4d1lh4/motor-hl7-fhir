@@ -40,10 +40,10 @@ O mapeamento segue o guia oficial [HL7 Version 2 to FHIR 1.0.0](https://hl7.org/
 
 ## Como rodar
 
-Requer Python 3.13 e Docker. Antes da primeira subida, crie o `.env` (fora do Git) com o token da API admin:
+Requer Python 3.13 e Docker. Antes da primeira subida, ponha no `.env` (fora do Git) o token da API admin. O comando só acrescenta a linha se ela ainda não existir; o resto do `.env` (por exemplo `POSTGRES_PASSWORD`) fica como está:
 
 ```powershell
-py -3.13 -c "import secrets; print('MOTOR_ADMIN_TOKEN=' + secrets.token_urlsafe(32))" | Out-File -Encoding ascii .env
+if (-not (Select-String -Quiet -Pattern '^MOTOR_ADMIN_TOKEN=' -Path .env -ErrorAction SilentlyContinue)) { py -3.13 -c "import secrets; print('MOTOR_ADMIN_TOKEN=' + secrets.token_urlsafe(32))" | Add-Content -Encoding ascii .env }
 ```
 
 ```powershell
@@ -62,7 +62,7 @@ $env:MOTOR_TEST_PG_URL = "postgresql://motor:motor-dev-local@127.0.0.1:5433/post
 
 - Listener MLLP: `localhost:2575`. O worker sobe junto e não expõe porta.
 - API admin: http://localhost:8090 (`Authorization: Bearer <token do .env>`). Rotas no [ADR 0010](docs/adr/0010-api-admin.md).
-- Postgres: `localhost:5433` (banco, usuário `motor`). A migração em `migrations/` roda na primeira subida.
+- Postgres: `localhost:5433` (banco, usuário `motor`). O serviço `migrar` aplica `src/motor/migracoes/` a cada subida, antes dos outros; listener, worker e admin não sobem com o esquema atrasado.
 - HAPI FHIR: http://localhost:8080/fhir
 
 ## Estrutura planejada

@@ -10,6 +10,8 @@ from datetime import datetime
 from psycopg.rows import class_row
 from psycopg_pool import AsyncConnectionPool
 
+from motor.migrar import versao_esperada
+
 MAXIMO_POR_LOTE = 1000
 
 
@@ -56,11 +58,24 @@ SELECT attempt, error, failed_at FROM inbox_falha WHERE inbox_id = %(id)s ORDER 
 
 _EXISTE = "SELECT status FROM inbox WHERE id = %(id)s"
 
+_TEM_MAIS_NOVA_APLICADA = """
+SELECT EXISTS (
+    SELECT 1 FROM inbox i JOIN inbox nova ON nova.patient_key = i.patient_key
+    WHERE i.id = %(id)s AND nova.id > i.id AND nova.status = 'concluida'
+)
+"""
+
 # Só sai da DLQ o que está na DLQ: um pedido repetido ou fora de hora não mexe em nada.
+# E não sai se o mesmo paciente já tem mensagem mais nova aplicada: reprocessar a antiga
+# gravaria um estado velho por cima (ADR 0010). Ordenar pela hora do evento é o ADR 0003.
 _REPROCESSAR = """
 WITH alvo AS (
-    SELECT id, attempts FROM inbox
+    SELECT id, attempts FROM inbox i
     WHERE status = 'dlq' AND id = ANY(%(ids)s)
+      AND NOT EXISTS (
+          SELECT 1 FROM inbox nova
+          WHERE nova.patient_key = i.patient_key AND nova.id > i.id AND nova.status = 'concluida'
+      )
     FOR UPDATE
 ),
 auditoria AS (
@@ -68,7 +83,8 @@ auditoria AS (
     SELECT id, attempts, %(motivo)s FROM alvo
 )
 UPDATE inbox
-SET status = 'pendente', attempts = 0, next_attempt_at = now(), last_error = NULL, updated_at = now()
+SET status = 'pendente', attempts = 0, posse = NULL, next_attempt_at = now(), last_error = NULL,
+    updated_at = now()
 FROM alvo
 WHERE inbox.id = alvo.id
 RETURNING inbox.id
@@ -102,6 +118,10 @@ class Consultas:
             linha = await (await conexao.execute(_EXISTE, {"id": id_})).fetchone()
             return linha[0] if linha else None
 
+    async def tem_mais_nova_aplicada(self, id_: int) -> bool:
+        async with self._pool.connection() as conexao:
+            return (await (await conexao.execute(_TEM_MAIS_NOVA_APLICADA, {"id": id_})).fetchone())[0]
+
     async def falhas(self, id_: int) -> list[Falha]:
         async with self._pool.connection() as conexao:
             cursor = conexao.cursor(row_factory=class_row(Falha))
@@ -126,6 +146,15 @@ class Consultas:
             linha = await (await conexao.execute(_METRICAS)).fetchone()
             return Metricas(pendentes=linha[0], concluidas=linha[1], dlq=linha[2], pendente_mais_antiga=linha[3])
 
-    async def saude(self) -> None:
+    async def versao_do_esquema(self) -> str | None:
+        # Duas consultas: o Postgres analisa a subconsulta antes do CASE e falharia com a tabela ausente.
         async with self._pool.connection() as conexao:
-            await conexao.execute("SELECT 1")
+            existe = await (await conexao.execute("SELECT to_regclass('schema_migracoes') IS NOT NULL")).fetchone()
+            if not existe[0]:
+                return None
+            return (await (await conexao.execute("SELECT max(nome) FROM schema_migracoes")).fetchone())[0]
+
+    async def exigir_esquema_atual(self) -> None:
+        aplicada, esperada = await self.versao_do_esquema(), versao_esperada()
+        if aplicada != esperada:
+            raise RuntimeError(f"esquema na versão {aplicada}, o código espera {esperada}: rode python -m motor.migrar")

@@ -15,7 +15,7 @@ A própria tabela `inbox` é a fila. Não usamos pg-boss, RabbitMQ nem Kafka.
 4. Se o worker cair entre 1 e 3, a mensagem continua `pendente`. Quando o prazo vence, outro worker a pega de novo. A idempotência (ADR 0002) torna essa repetição segura.
 
 **Proteções contra um worker atrasado** (prazo de posse de 2 min, em `motor.fila`):
-- O número da tentativa (`attempts`) é a ficha da posse: concluir, falhar e confirmar só valem com a ficha atual.
+- Cada posse ganha uma ficha nova (`inbox.posse`, um uuid, migração 003): concluir, falhar e confirmar só valem com a ficha atual. A ficha não é o número da tentativa, porque o reprocessamento da DLQ zera `attempts`, e uma ficha que se repete deixaria um worker antigo agir sobre a posse de outro.
 - A operação inteira tem limite de 90 s, abaixo do prazo de posse.
 - Antes de enviar o Bundle, o worker confirma que ainda tem a posse e que ela dura pelo menos a chamada HTTP inteira (tempo limite do cliente + 5 s). Senão, não envia nem registra nada.
 - Fica uma janela: uma requisição que o servidor FHIR aplica depois do tempo limite do cliente. Fechá-la exigiria versionar todas as gravações no FHIR, não só a do Encounter.

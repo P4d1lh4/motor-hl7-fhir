@@ -16,9 +16,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
 from motor.admin.consultas import MAXIMO_POR_LOTE, Consultas
+from motor.migrar import versao_esperada
 from motor.mllp.cabecalho import TIPOS_ACEITOS
 
 TAMANHO_MINIMO_DO_TOKEN = 32
@@ -32,9 +33,18 @@ _portador = HTTPBearer(auto_error=False)
 class PedidoDeReprocessamento(BaseModel):
     motivo: str = Field(min_length=3, max_length=200, description="Por que reprocessar; vai para a auditoria.")
 
+    @field_validator("motivo")
+    @classmethod
+    def _sem_caractere_de_controle(cls, motivo: str) -> str:
+        # O text do Postgres não aceita U+0000; os outros de controle não têm por que estar num motivo.
+        if any(ord(c) < 32 for c in motivo):
+            raise ValueError("motivo com caractere de controle")
+        return motivo
+
 
 class PedidoDeLote(PedidoDeReprocessamento):
-    ids: list[int] | None = Field(default=None, min_length=1, max_length=MAXIMO_POR_LOTE)
+    # StrictInt: true, 1.0 e "1" não podem virar o id 1 e tirar uma mensagem da DLQ.
+    ids: list[StrictInt] | None = Field(default=None, min_length=1, max_length=MAXIMO_POR_LOTE)
     tipo: str | None = Field(default=None, description="Por exemplo ADT^A03: todas da DLQ desse tipo.")
 
     @model_validator(mode="after")
@@ -65,9 +75,11 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
             return
         async with AsyncConnectionPool(url_banco, min_size=1, max_size=5, open=False) as proprio:
             app.state.consultas = Consultas(proprio)
+            await app.state.consultas.exigir_esquema_atual()
             yield
 
-    app = FastAPI(title="motor-hl7-fhir admin", lifespan=ciclo, docs_url=None, redoc_url=None)
+    # Sem /docs nem /openapi.json: o esquema das rotas não fica aberto sem token.
+    app = FastAPI(title="motor-hl7-fhir admin", lifespan=ciclo, docs_url=None, redoc_url=None, openapi_url=None)
     if pool is not None:
         app.state.consultas = Consultas(pool)
 
@@ -85,6 +97,16 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
     Protegido = Annotated[None, Depends(autenticar)]
     Banco = Annotated[Consultas, Depends(consultas)]
 
+    @app.middleware("http")
+    async def registrar_acesso(request: Request, seguinte):
+        # No lugar do log de acesso do Uvicorn, que grava a URL com a query: só método, rota
+        # (o modelo, como /dlq/{id_}/falhas) e status.
+        resposta = await seguinte(request)
+        rota = request.scope.get("route")
+        log.info("acesso", extra={"rota": f"{request.method} {getattr(rota, 'path', '<sem rota>')}",
+                                  "status": resposta.status_code})
+        return resposta
+
     @app.exception_handler(HTTPException)
     async def _http(_: Request, erro: HTTPException) -> JSONResponse:
         return JSONResponse({"dados": None, "erro": erro.detail, "meta": {}}, erro.status_code, erro.headers)
@@ -98,11 +120,14 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
     @app.get("/saude")
     async def saude(banco: Banco) -> dict:
         try:
-            await banco.saude()
+            aplicada = await banco.versao_do_esquema()
         except Exception as erro:
             log.error("banco inacessível", extra={"erro": type(erro).__name__})
             raise HTTPException(status_code=503, detail="banco inacessível") from erro
-        return envelope({"status": "ok"})
+        esperada = versao_esperada()
+        if aplicada != esperada:
+            raise HTTPException(status_code=503, detail=f"esquema na versão {aplicada}, esperada {esperada}")
+        return envelope({"status": "ok", "esquema": aplicada})
 
     @app.get("/dlq")
     async def listar(
@@ -128,6 +153,10 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
         if status is None:
             raise HTTPException(status_code=404, detail="mensagem não encontrada")
         voltaram = await banco.reprocessar([id_], pedido.motivo)
+        if not voltaram and status == "dlq" and await banco.tem_mais_nova_aplicada(id_):
+            raise HTTPException(
+                status_code=409, detail="o paciente já tem mensagem mais nova aplicada; reprocessar gravaria dado velho"
+            )
         if not voltaram:
             raise HTTPException(status_code=409, detail=f"mensagem não está na DLQ (status {status})")
         log.info("reprocessamento pedido", extra={"status": "reprocessar"})

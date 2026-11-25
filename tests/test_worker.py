@@ -3,6 +3,7 @@
 import json
 import logging
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import psycopg
@@ -152,7 +153,7 @@ def test_worker_que_perdeu_a_posse_nao_envia_nem_registra(banco: str) -> None:
             fila = Fila(pool)
             item = await fila.pegar()
             with psycopg.connect(banco) as conexao:  # outro worker pegou depois que a posse venceu
-                conexao.execute("UPDATE inbox SET attempts = attempts + 1")
+                conexao.execute("UPDATE inbox SET posse = gen_random_uuid(), attempts = attempts + 1")
             await Worker(fila, hapi).processar(item)
         await hapi.fechar()
 
@@ -196,7 +197,7 @@ def test_laco_sobrevive_a_queda_do_banco_ao_concluir(monkeypatch: pytest.MonkeyP
     from motor.fila import Item
 
     monkeypatch.setattr(modulo, "ESPERA_DEPOIS_DE_ERRO", 0.01)
-    itens = [Item(1, "M1", "ADT^A01", A01, 1), Item(2, "M2", "ADT^A01", A01, 1)]
+    itens = [Item(1, "M1", "ADT^A01", A01, 1, uuid4()), Item(2, "M2", "ADT^A01", A01, 1, uuid4())]
 
     async def principal() -> list[int]:
         parar = asyncio.Event()
