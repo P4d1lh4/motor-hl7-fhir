@@ -47,5 +47,5 @@ def url_banco_de_teste() -> Iterator[str]:
 def banco(url_banco_de_teste: str) -> str:
     """Banco de teste com as tabelas vazias."""
     with psycopg.connect(url_banco_de_teste, autocommit=True) as conexao:
-        conexao.execute("TRUNCATE inbox_falha, inbox RESTART IDENTITY")
+        conexao.execute("TRUNCATE inbox_reprocessamento, inbox_falha, inbox RESTART IDENTITY")
     return url_banco_de_teste

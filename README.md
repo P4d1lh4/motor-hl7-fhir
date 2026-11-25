@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** ADT^A01 funciona de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ADT^A03 e ORU^R01 ainda vão para a DLQ (sem mapeamento). Falta a API admin para reprocessar a DLQ.
+> **Situação:** ADT^A01 funciona de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ADT^A03 e ORU^R01 ainda vão para a DLQ (sem mapeamento); a API admin lista a DLQ e reprocessa depois que o mapeamento existir.
 
 ## Escopo do MVP
 
@@ -36,10 +36,15 @@ O mapeamento segue o guia oficial [HL7 Version 2 to FHIR 1.0.0](https://hl7.org/
 | [0007](docs/adr/0007-modelos-fhir.md) | Recursos como dicionários; validação pelo HAPI e pelo validador oficial |
 | [0008](docs/adr/0008-ack-e-falhas-do-listener.md) | AA, AR ou nenhum ACK; banco fora do ar fecha a conexão |
 | [0009](docs/adr/0009-identificadores-e-locations.md) | URI por autoridade local; Location com o caminho como identificador |
+| [0010](docs/adr/0010-api-admin.md) | API admin: DLQ, reprocessamento auditado, token Bearer |
 
 ## Como rodar
 
-Requer Python 3.13 e Docker.
+Requer Python 3.13 e Docker. Antes da primeira subida, crie o `.env` (fora do Git) com o token da API admin:
+
+```powershell
+py -3.13 -c "import secrets; print('MOTOR_ADMIN_TOKEN=' + secrets.token_urlsafe(32))" | Out-File -Encoding ascii .env
+```
 
 ```powershell
 py -3.13 -m venv .venv
@@ -56,6 +61,7 @@ $env:MOTOR_TEST_PG_URL = "postgresql://motor:motor-dev-local@127.0.0.1:5433/post
 ```
 
 - Listener MLLP: `localhost:2575`. O worker sobe junto e não expõe porta.
+- API admin: http://localhost:8090 (`Authorization: Bearer <token do .env>`). Rotas no [ADR 0010](docs/adr/0010-api-admin.md).
 - Postgres: `localhost:5433` (banco, usuário `motor`). A migração em `migrations/` roda na primeira subida.
 - HAPI FHIR: http://localhost:8080/fhir
 
@@ -69,6 +75,7 @@ src/motor/
   mapeamento/  ADT^A01 → Patient, Location, Encounter; Bundle de transação (feito)
   hapi.py      cliente FHIR; falha transitória ou permanente (feito)
   worker.py    laço do worker (feito)
+  admin/       API admin da DLQ (feito)
   log.py       log só com campos permitidos (feito)
   inbox/       gravação durável
   worker/      fila, novas tentativas, DLQ

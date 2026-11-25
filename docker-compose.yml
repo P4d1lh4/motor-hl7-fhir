@@ -1,4 +1,4 @@
-# A API admin entra aqui quando tiver código.
+# O token da API admin vem do .env (fora do Git); sem ele, só o serviço admin não sobe.
 # Senhas com valor padrão só para uso local; as portas ficam presas a 127.0.0.1.
 services:
   postgres:
@@ -46,6 +46,21 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
       MOTOR_FHIR_URL: http://hapi:8080/fhir
       MOTOR_WORKERS: "2"
+
+  admin:
+    build: .
+    command: ["python", "-m", "motor.admin"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+      MOTOR_ADMIN_TOKEN: ${MOTOR_ADMIN_TOKEN:-}
+      MOTOR_ADMIN_HOST: 0.0.0.0
+      MOTOR_ADMIN_PORT: "8090"
+    ports:
+      - "127.0.0.1:8090:8090"
 
   # Banco do HAPI, separado do banco do motor. Sem ele o HAPI usa H2 em memória
   # e perde os recursos a cada reinício.
