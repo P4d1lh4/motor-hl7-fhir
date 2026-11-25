@@ -1,5 +1,9 @@
 """Confere os ConceptMaps contra os pares lidos nas páginas do guia em 2026-11-25."""
 
+import hashlib
+import re
+from pathlib import Path
+
 import pytest
 
 from motor.vocab import Codigo, CodigoForaDaTabela, Tabela, carregar
@@ -48,3 +52,15 @@ def test_codigo_ausente_da_tabela_gera_erro() -> None:
 def test_pares_nao_podem_ser_alterados() -> None:
     with pytest.raises(TypeError):
         carregar(Tabela.SEXO).pares["F"] = None  # type: ignore[index]
+
+
+def test_conceptmaps_batem_com_o_sha256_de_origem() -> None:
+    pasta = Path(__file__).parents[1] / "src" / "motor" / "vocab"
+    origem = (pasta / "ORIGEM.md").read_text(encoding="utf-8")
+    esperados = dict(re.findall(r"\| (\S+\.json) \| `([0-9a-f]{64})` \|", origem))
+    arquivos = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (pasta / "conceptmaps").glob("*.json")
+    }
+    assert arquivos == esperados
+    assert len(arquivos) == len(Tabela)
