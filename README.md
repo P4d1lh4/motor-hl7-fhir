@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** o listener MLLP funciona: recebe, grava na inbox e responde o ACK só depois do commit. O worker e o mapeamento para FHIR ainda não têm código.
+> **Situação:** ADT^A01 funciona de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ADT^A03 e ORU^R01 ainda vão para a DLQ (sem mapeamento). Falta a API admin para reprocessar a DLQ.
 
 ## Escopo do MVP
 
@@ -33,8 +33,9 @@ O mapeamento segue o guia oficial [HL7 Version 2 to FHIR 1.0.0](https://hl7.org/
 | [0004](docs/adr/0004-status-do-encounter.md) | Status do Encounter; o guia não tem mapa de A03 |
 | [0005](docs/adr/0005-biblioteca-hl7.md) | python-hl7 + MLLP próprio |
 | [0006](docs/adr/0006-bundle-de-transacao.md) | Bundle de transação com identificadores |
-| [0007](docs/adr/0007-modelos-fhir.md) | fhir.resources R4B, validação contra R4 (proposto) |
+| [0007](docs/adr/0007-modelos-fhir.md) | Recursos como dicionários; validação pelo HAPI e pelo validador oficial |
 | [0008](docs/adr/0008-ack-e-falhas-do-listener.md) | AA, AR ou nenhum ACK; banco fora do ar fecha a conexão |
+| [0009](docs/adr/0009-identificadores-e-locations.md) | URI por autoridade local; Location com o caminho como identificador |
 
 ## Como rodar
 
@@ -54,7 +55,7 @@ $env:MOTOR_TEST_PG_URL = "postgresql://motor:motor-dev-local@127.0.0.1:5433/post
 .venv\Scripts\python -m pytest -q
 ```
 
-- Listener MLLP: `localhost:2575`.
+- Listener MLLP: `localhost:2575`. O worker sobe junto e não expõe porta.
 - Postgres: `localhost:5433` (banco, usuário `motor`). A migração em `migrations/` roda na primeira subida.
 - HAPI FHIR: http://localhost:8080/fhir
 
@@ -64,11 +65,14 @@ $env:MOTOR_TEST_PG_URL = "postgresql://motor:motor-dev-local@127.0.0.1:5433/post
 src/motor/
   mllp/        enquadramento, cabeçalho, ACK e servidor asyncio (feito)
   inbox.py     gravação idempotente (feito)
+  fila.py      SKIP LOCKED, posse por prazo, ordem por paciente, DLQ (feito)
+  mapeamento/  ADT^A01 → Patient, Location, Encounter; Bundle de transação (feito)
+  hapi.py      cliente FHIR; falha transitória ou permanente (feito)
+  worker.py    laço do worker (feito)
   log.py       log só com campos permitidos (feito)
   inbox/       gravação durável
   worker/      fila, novas tentativas, DLQ
   vocab/       ConceptMaps oficiais do guia e o leitor (feito)
-  mapping/     segments/, messages/, bundle.py (funções puras)
   admin_api/   FastAPI
 tools/         gerador de mensagens a partir do Synthea; teste de carga
 tests/golden/  mensagem v2 de entrada + Bundle esperado

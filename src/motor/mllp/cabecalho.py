@@ -63,6 +63,11 @@ class Cabecalho:
 
 
 def ler_cabecalho(crua: bytes) -> Cabecalho:
+    return ler_mensagem(crua)[0]
+
+
+def ler_mensagem(crua: bytes) -> tuple[Cabecalho, hl7.Message]:
+    """Cabeçalho e a mensagem já parseada, para o worker não ler duas vezes."""
     delimitadores = _delimitadores(crua)
     charset = _msh18(crua, delimitadores)
     texto = _decodificar(crua, charset)
@@ -90,16 +95,23 @@ def ler_cabecalho(crua: bytes) -> Cabecalho:
     if tipo not in TIPOS_ACEITOS:
         raise MensagemInvalida("tipo de mensagem (MSH-9) não suportado", remetente)
 
-    return Cabecalho(
+    cabecalho = Cabecalho(
         remetente=remetente,
         tipo=tipo,
         hora_evento=_hora_evento(msg, msh, remetente),
         chave_paciente=_chave_paciente(msg),
     )
+    return cabecalho, msg
 
 
 def ler_dtm(valor: str) -> datetime | None:
     """Converte um DTM do v2 (YYYY[MM[DD[HH[MM[SS[.S[S[S[S]]]]]]]]][+/-ZZZZ]) em datetime UTC."""
+    lido = ler_dtm_local(valor)
+    return lido[0].astimezone(UTC) if lido else None
+
+
+def ler_dtm_local(valor: str) -> tuple[datetime, int] | None:
+    """O instante no fuso que veio no DTM (ou no de Recife) e quantos dígitos de data/hora vieram."""
     if not valor:
         return None
     casamento = _DTM.match(valor)
@@ -111,9 +123,10 @@ def ler_dtm(valor: str) -> datetime | None:
     micro = int((casamento["fracao"] or "0").ljust(6, "0"))
     try:
         local = datetime(ano, mes, dia, hora, minuto, segundo, micro, tzinfo=_fuso(casamento))
-        return local.astimezone(UTC)
-    except OverflowError as erro:  # por exemplo 9999-12-31 23:59 em UTC−3 passa do ano 9999
+        local.astimezone(UTC)  # por exemplo 9999-12-31 23:59 em UTC−3 passa do ano 9999
+    except OverflowError as erro:
         raise ValueError("DTM fora do intervalo") from erro
+    return local, len(data)
 
 
 def _fuso(casamento: re.Match[str]) -> timezone:

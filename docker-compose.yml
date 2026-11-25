@@ -1,4 +1,4 @@
-# worker e api entram aqui quando tiverem código.
+# A API admin entra aqui quando tiver código.
 # Senhas com valor padrão só para uso local; as portas ficam presas a 127.0.0.1.
 services:
   postgres:
@@ -32,6 +32,20 @@ services:
       MOTOR_MLLP_PORT: "2575"
     ports:
       - "127.0.0.1:2575:2575"
+
+  worker:
+    build: .
+    command: ["python", "-m", "motor.worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hapi:
+        condition: service_started
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+      MOTOR_FHIR_URL: http://hapi:8080/fhir
+      MOTOR_WORKERS: "2"
 
   # Banco do HAPI, separado do banco do motor. Sem ele o HAPI usa H2 em memória
   # e perde os recursos a cada reinício.

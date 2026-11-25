@@ -7,6 +7,10 @@ import logging
 
 CAMPOS_PERMITIDOS = ("control_id", "tipo", "status", "motivo", "erro", "descartados")
 
+# Bibliotecas que escrevem dado pessoal no texto do log: o httpx registra cada URL em INFO, e a
+# busca por identificador leva o prontuário ou o atendimento na URL.
+LOGGERS_SILENCIADOS = ("httpx", "httpcore")
+
 
 class FormatadorSemDadoPessoal(logging.Formatter):
     def format(self, registro: logging.LogRecord) -> str:
@@ -23,3 +27,5 @@ def configurar(nivel: int = logging.INFO) -> None:
     saida = logging.StreamHandler()
     saida.setFormatter(FormatadorSemDadoPessoal())
     logging.basicConfig(level=nivel, handlers=[saida], force=True)
+    for nome in LOGGERS_SILENCIADOS:
+        logging.getLogger(nome).setLevel(logging.WARNING)

@@ -1,0 +1,163 @@
+"""ADT → Patient, Location e Encounter (mapas PID, PV1, CX, XPN e PL do guia; docs/mapeamento.md)."""
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+import hl7
+
+from motor.mapeamento import ErroDeMapeamento, Identificador, Recurso, Resultado, referencia
+from motor.mapeamento.autoridades import AUTORIDADES, identificador
+from motor.mapeamento.campos import (
+    TIPO_FISICO,
+    V2_0203,
+    componente,
+    data_fhir,
+    instante_fhir,
+    nome_humano,
+    repeticoes,
+)
+from motor.mllp.cabecalho import Cabecalho
+from motor.vocab import CodigoForaDaTabela, Tabela, carregar
+
+BIRTH_TIME = "http://hl7.org/fhir/StructureDefinition/patient-birthTime"
+
+# PL → Location, do menos para o mais detalhado: (componente do PL, código physicalType).
+# O ponto de cuidado (PL.1) não tem código no guia ("extension??-poc"), então fica sem physicalType.
+NIVEIS_PL = ((4, "si"), (1, None), (2, "ro"), (3, "bd"))
+
+
+def mapear_adt(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str, str] = AUTORIDADES) -> Resultado:
+    instituicao = cabecalho.remetente.instituicao
+    paciente = _patient(_segmento(msg, "PID"), instituicao, autoridades)
+    pv1 = _segmento(msg, "PV1")
+    locais = _locations(pv1, instituicao, autoridades)
+    encontro = _encounter(pv1, cabecalho, paciente, locais[-1] if locais else None, autoridades)
+    return Resultado((paciente, *locais, encontro))
+
+
+def _segmento(msg: hl7.Message, nome: str) -> hl7.Segment:
+    try:
+        return msg.segment(nome)
+    except KeyError as erro:
+        raise ErroDeMapeamento(f"segmento {nome} ausente") from erro
+
+
+def _traduzir(tabela: Tabela, codigo: str) -> dict | None:
+    try:
+        par = carregar(tabela).traduzir(codigo)
+    except CodigoForaDaTabela as erro:
+        raise ErroDeMapeamento(f"código fora da tabela {tabela.name}") from erro
+    return {"system": par.system, "code": par.code} if par else None
+
+
+def _identificador_cx(cx: list[str], tipo_padrao: str, instituicao: str, autoridades: Mapping[str, str]) -> dict:
+    """CX → Identifier. Sem CX.4, a autoridade é a instituição remetente (MSH-4) (ADR 0009)."""
+    tipo = componente(cx, 5) or tipo_padrao
+    ident = identificador(componente(cx, 4) or instituicao, tipo, componente(cx, 1), autoridades)
+    return {
+        "system": ident.system,
+        "value": ident.value,
+        "type": {"coding": [{"system": V2_0203, "code": tipo}]},
+    }
+
+
+def _patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> Recurso:
+    cxs = repeticoes(pid, 3)
+    if not cxs:
+        raise ErroDeMapeamento("PID-3 vazio")
+    identificadores = [_identificador_cx(cx, "MR", instituicao, autoridades) for cx in cxs]
+    corpo: dict = {"resourceType": "Patient", "identifier": identificadores}
+
+    if nomes := [n for n in (nome_humano(x) for x in repeticoes(pid, 5)) if n]:
+        corpo["name"] = nomes
+    sexo = componente(next(iter(repeticoes(pid, 8)), []), 1)
+    if sexo and (genero := _traduzir(Tabela.SEXO, sexo)):
+        corpo["gender"] = genero["code"]
+    nascimento = componente(next(iter(repeticoes(pid, 7)), []), 1)
+    try:
+        data, hora = data_fhir(nascimento)
+    except ValueError as erro:
+        raise ErroDeMapeamento("PID-7 inválido") from erro
+    if data:
+        corpo["birthDate"] = data
+    if hora:
+        corpo["_birthDate"] = {"extension": [{"url": BIRTH_TIME, "valueDateTime": hora}]}
+
+    primeiro = identificadores[0]
+    return Recurso("Patient", Identificador.de(primeiro), MappingProxyType(corpo))
+
+
+def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> list[Recurso]:
+    """PV1-3 (PL) → uma Location por nível presente, a mais detalhada por último.
+
+    O identificador de cada nível é o caminho até ele (HOSP/UTI/01/A): o quarto 01 de outra
+    unidade é outro quarto (ADR 0009).
+    """
+    pl = next(iter(repeticoes(pv1, 3)), [])
+    if not any(pl):
+        return []
+    autoridade = componente(pl, 4) or instituicao
+    caminho: list[str] = []
+    locais: list[Recurso] = []
+    for posicao, codigo_fisico in NIVEIS_PL:
+        valor = componente(pl, posicao) if posicao != 4 else autoridade
+        if not valor:
+            continue
+        caminho.append(valor)
+        ident = identificador(autoridade, "location", "/".join(caminho), autoridades)
+        corpo: dict = {
+            "resourceType": "Location",
+            "identifier": [{"system": ident.system, "value": ident.value}],
+            "name": valor,
+            "mode": "instance",
+        }
+        if codigo_fisico:
+            corpo["physicalType"] = {"coding": [{"system": TIPO_FISICO, "code": codigo_fisico}]}
+        if locais:
+            corpo["partOf"] = referencia(locais[-1])
+        locais.append(Recurso("Location", ident, MappingProxyType(corpo)))
+    return locais
+
+
+def _encounter(
+    pv1: hl7.Segment,
+    cabecalho: Cabecalho,
+    paciente: Recurso,
+    local: Recurso | None,
+    autoridades: Mapping[str, str],
+) -> Recurso:
+    visita = next(iter(repeticoes(pv1, 19)), [])
+    if not componente(visita, 1):
+        raise ErroDeMapeamento("PV1-19 vazio")
+    identifier = _identificador_cx(visita, "VN", cabecalho.remetente.instituicao, autoridades)
+    identifier["type"]["text"] = "visit number"
+
+    status = _traduzir(Tabela.EVENTO_STATUS_ENCOUNTER, cabecalho.remetente.evento)
+    if status is None:
+        raise ErroDeMapeamento("evento sem status de Encounter")
+    corpo: dict = {
+        "resourceType": "Encounter",
+        "identifier": [identifier],
+        "status": status["code"],
+        "subject": referencia(paciente),
+    }
+
+    classe_v2 = componente(next(iter(repeticoes(pv1, 2)), []), 1)
+    if not classe_v2:
+        raise ErroDeMapeamento("PV1-2 vazio")  # Encounter.class é obrigatório no R4
+    classe = _traduzir(Tabela.CLASSE_PACIENTE_CLASSE_ENCOUNTER, classe_v2)
+    if classe is None:
+        raise ErroDeMapeamento("PV1-2 sem classe de Encounter")
+    corpo["class"] = classe
+
+    try:
+        inicio = instante_fhir(componente(next(iter(repeticoes(pv1, 44)), []), 1))
+    except ValueError as erro:
+        raise ErroDeMapeamento("PV1-44 inválido") from erro
+    if inicio:
+        corpo["period"] = {"start": inicio}
+    if local:
+        corpo["location"] = [
+            {"location": referencia(local), "status": "planned" if classe_v2 == "P" else "active"}
+        ]
+    return Recurso("Encounter", Identificador.de(identifier), MappingProxyType(corpo))

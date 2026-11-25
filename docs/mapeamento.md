@@ -19,8 +19,8 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 
 | Campo | FHIR | Observação | |
 |---|---|---|---|
-| PID-3 | identifier | CX → Identifier | ✅ |
-| PID-5 | name | XPN → HumanName | ✅ |
+| PID-3 | identifier (todas as repetições; a 1ª é a chave do PUT condicional) | CX → Identifier; system pela autoridade (CX.4) | 🔀 ADR 0009 |
+| PID-5 | name | XPN.1 → family, XPN.2 e XPN.3 (separado por espaço) → given, XPN.4 → suffix, XPN.5 → prefix; XPN.7 → use fica de fora | ✅ |
 | PID-7 | birthDate | com hora: extensão patient-birthTime | ✅ |
 | PID-8 | gender | tabela 0001: F female, M male, U unknown; O, A e N → other | ✅ |
 
@@ -29,8 +29,9 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | Campo | FHIR | Observação | |
 |---|---|---|---|
 | PV1-2 | class | tabela 0004 → V3 ActCode: I → IMP, E → EMER, O → AMB, P → PRENC | ✅ |
-| PV1-3 | location.location | local mais detalhado; o resto por Location.partOf; status active (planned se PV1-2 = P) | ✅ |
-| PV1-19 | identifier | tipo VN (v2-0203) | ✅ |
+| PV1-3 | location.location | uma Location por componente do PL, encadeada por partOf; o Encounter aponta para a mais detalhada; status active (planned se PV1-2 = P) | 🔀 ADR 0009 (identificador e name) |
+| PV1-19 | identifier | tipo VN (v2-0203), text "visit number"; sem CX.4, autoridade = MSH-4 | 🔀 ADR 0009 |
+| (PID) | subject | referência ao Patient da mesma mensagem (mapa de mensagem ADT_A01) | ✅ |
 | PV1-44 | period.start | | ✅ |
 | PV1-45 | period.end | preenchido → status finished | ✅ |
 | (evento) | status | tabela 0003: A01 in-progress, A03 finished | 🔀 ADR 0004 |
