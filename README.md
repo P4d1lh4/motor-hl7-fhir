@@ -53,7 +53,7 @@ docker compose up -d
 
 ```
 src/motor/
-  mllp/        enquadramento (puro) e servidor asyncio
+  mllp/        enquadramento puro (feito) e servidor asyncio
   inbox/       gravação durável
   worker/      fila, novas tentativas, DLQ
   vocab/       ConceptMaps oficiais do guia e o leitor (feito)

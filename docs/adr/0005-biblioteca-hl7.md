@@ -21,3 +21,10 @@ Status: aceito (2026-11-25)
 - Sem release no PyPI desde 2022. Se quebrar, a superfície usada é pequena e dá para trocar.
 - A validação estrita da hl7apy rejeitaria mensagens reais imperfeitas, e no modo tolerante ela perde a vantagem.
 - `create_ack` preenche o MSH-7 do ACK com `datetime.utcnow()`: hora UTC sem fuso, e a função está obsoleta no Python 3.13 (gera DeprecationWarning). Remetentes brasileiros costumam mandar hora local. Se isso importar, o ACK sobrescreve MSH-7 com a hora local e o fuso (`-0300`).
+
+## Regras do enquadramento (`motor.mllp.framing`)
+- Função pura sobre bytes: `decodificar(buffer)` devolve as mensagens completas, o resto a partir do SB do quadro aberto e quantos bytes ficaram fora de quadro. O servidor guarda o resto e o junta ao próximo pacote.
+- Bytes fora de quadro (CR/LF entre quadros, por exemplo) são descartados e contados, não rejeitados.
+- Rigoroso dentro do quadro: EB tem de vir seguido de CR, e um SB dentro de um quadro aberto é erro. Nesses casos o servidor fecha a conexão.
+- Limite de 1 MiB por mensagem, conferido antes do EB chegar, para um remetente que nunca fecha o quadro não esgotar a memória.
+- O enquadramento não decodifica texto: o charset vem do MSH-18 e é tratado na camada de cima.
