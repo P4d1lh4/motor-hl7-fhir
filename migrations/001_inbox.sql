@@ -1,7 +1,9 @@
 -- Inbox durável: a mensagem crua é gravada aqui antes do ACK.
 -- A coluna raw contém dado pessoal. Nunca registre essa coluna em log.
 
-CREATE TYPE inbox_status AS ENUM ('pendente', 'processando', 'concluida', 'dlq');
+-- Não existe estado 'processando'. O worker pega a mensagem empurrando next_attempt_at
+-- para o fim do prazo de posse (ADR 0001). Se cair, a mensagem volta à fila sozinha.
+CREATE TYPE inbox_status AS ENUM ('pendente', 'concluida', 'dlq');
 
 CREATE TABLE inbox (
     id              bigserial PRIMARY KEY,
@@ -25,7 +27,7 @@ CREATE TABLE inbox (
 -- Fila do worker: próximas mensagens prontas, em ordem de chegada.
 CREATE INDEX inbox_fila ON inbox (next_attempt_at, id) WHERE status = 'pendente';
 -- Ordem por paciente (ADR 0003).
-CREATE INDEX inbox_paciente ON inbox (patient_key, id) WHERE status IN ('pendente', 'processando');
+CREATE INDEX inbox_paciente ON inbox (patient_key, id) WHERE status = 'pendente';
 
 -- Histórico de falhas; a DLQ é inbox.status = 'dlq'.
 CREATE TABLE inbox_falha (

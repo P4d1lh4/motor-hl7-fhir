@@ -1,27 +1,53 @@
 # Serviços de apoio. listener, worker e api entram aqui quando tiverem código.
+# Senhas com valor padrão só para uso local; as portas ficam presas a 127.0.0.1.
 services:
   postgres:
     image: postgres:17
     environment:
       POSTGRES_DB: motor
       POSTGRES_USER: motor
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}  # só para uso local
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
       - ./migrations:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U motor -d motor"]
+      # Por TCP: durante a inicialização o servidor temporário só escuta no socket Unix.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U motor -d motor"]
+      interval: 5s
+      retries: 10
+
+  # Banco do HAPI, separado do banco do motor. Sem ele o HAPI usa H2 em memória
+  # e perde os recursos a cada reinício.
+  hapi-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hapi
+      POSTGRES_USER: hapi
+      POSTGRES_PASSWORD: ${HAPI_DB_PASSWORD:-hapi-dev-local}
+    volumes:
+      - hapidata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hapi -d hapi"]
       interval: 5s
       retries: 10
 
   hapi:
     image: hapiproject/hapi:v8.12.0-2
+    depends_on:
+      hapi-db:
+        condition: service_healthy
     environment:
       hapi.fhir.fhir_version: R4
+      spring.datasource.url: jdbc:postgresql://hapi-db:5432/hapi
+      spring.datasource.username: hapi
+      spring.datasource.password: ${HAPI_DB_PASSWORD:-hapi-dev-local}
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
     ports:
       - "127.0.0.1:8080:8080"
 
 volumes:
   pgdata:
+  hapidata:

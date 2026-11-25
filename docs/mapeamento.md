@@ -42,6 +42,7 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | OBR-2 / OBR-3 | identifier | tipos PLAC / FILL | ✅ |
 | OBR-4 | code | | ✅ |
 | OBR-7 | effectiveDateTime | effectivePeriod.start se OBR-8 vier preenchido | ✅ |
+| OBR-8 | effectivePeriod.end | | ✅ |
 | OBR-22 | issued | | ✅ |
 | OBR-25 | status | tabela 0123: F final, P preliminary, C corrected, R partial, X cancelled | ✅ |
 
@@ -52,7 +53,8 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | OBX-2 | (tipo de value[x]) | NM → valueQuantity, ST/TX/FT → valueString, CWE/CE → valueCodeableConcept | ✅ |
 | OBX-3 | code | mapear para LOINC | ✅ |
 | OBX-5 | value[x] | | ✅ |
-| OBX-6 | valueQuantity (unidade) | só se OBX-2 for NM ou NA; mapear para UCUM | ⚠️ linha lida em resumo |
+| OBX-6 | valueQuantity (unidade) | NM e NA; mapear para UCUM | ⚠️ linha lida em resumo |
+| OBX-2 = SN | valueRatio, valueRange ou valueQuantity, conforme OBX-5.3 | onde a unidade entra em valueRange.low/high não foi conferido | ⚠️ |
 | OBX-8 | interpretation | tabela 0078 | ✅ (pares ⚠️) |
 | OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error | ✅ |
 | OBX-14 | effectiveDateTime | | ⚠️ linha lida em resumo |
