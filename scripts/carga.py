@@ -205,9 +205,20 @@ async def enviar_tudo(host: str, porta: int, grupos: list[list[Envio]]) -> Resul
     )
 
 
+TENTATIVAS_DE_CONSULTA = 5
+
+
 def consultar_metricas(cliente: httpx.Client, janela_segundos: int | None = None) -> dict:
+    """Uma conexão derrubada no meio de uma carga longa não pode perder a medição inteira."""
     params = {"janela_segundos": janela_segundos} if janela_segundos else None
-    resposta = cliente.get("/metricas", params=params)
+    for tentativa in range(1, TENTATIVAS_DE_CONSULTA + 1):
+        try:
+            resposta = cliente.get("/metricas", params=params)
+            break
+        except httpx.TransportError:
+            if tentativa == TENTATIVAS_DE_CONSULTA:
+                raise
+            time.sleep(INTERVALO_DE_CONSULTA_SEGUNDOS)
     resposta.raise_for_status()
     return resposta.json()["dados"]
 

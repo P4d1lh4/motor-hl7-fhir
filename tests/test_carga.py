@@ -134,3 +134,36 @@ def test_ler_token_do_env() -> None:
     assert carga.ler_token(texto) == "abc"
     assert carga.ler_token("MOTOR_ADMIN_TOKEN=\n") is None
     assert carga.ler_token("OUTRO=1") is None
+
+
+def _cliente_que_cai(quedas: int) -> tuple:
+    import httpx
+
+    chamadas = {"n": 0}
+
+    def responder(req: httpx.Request) -> httpx.Response:
+        chamadas["n"] += 1
+        if chamadas["n"] <= quedas:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=req)
+        return httpx.Response(200, json={"dados": {"pendentes": 0}})
+
+    return httpx.Client(base_url="http://admin", transport=httpx.MockTransport(responder)), chamadas
+
+
+def test_consulta_de_metricas_sobrevive_a_uma_conexao_derrubada(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(carga, "INTERVALO_DE_CONSULTA_SEGUNDOS", 0)
+    cliente, chamadas = _cliente_que_cai(quedas=1)
+
+    assert carga.consultar_metricas(cliente) == {"pendentes": 0}
+    assert chamadas["n"] == 2
+
+
+def test_consulta_de_metricas_desiste_depois_das_tentativas(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    monkeypatch.setattr(carga, "INTERVALO_DE_CONSULTA_SEGUNDOS", 0)
+    cliente, chamadas = _cliente_que_cai(quedas=carga.TENTATIVAS_DE_CONSULTA)
+
+    with pytest.raises(httpx.RemoteProtocolError):
+        carga.consultar_metricas(cliente)
+    assert chamadas["n"] == carga.TENTATIVAS_DE_CONSULTA
