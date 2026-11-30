@@ -10,7 +10,7 @@ from datetime import datetime
 from psycopg.rows import class_row
 from psycopg_pool import AsyncConnectionPool
 
-from motor.migrar import versao_esperada
+from motor.migrar import VERIFICACOES, descrever_problema
 
 MAXIMO_POR_LOTE = 1000
 
@@ -58,24 +58,30 @@ SELECT attempt, error, failed_at FROM inbox_falha WHERE inbox_id = %(id)s ORDER 
 
 _EXISTE = "SELECT status FROM inbox WHERE id = %(id)s"
 
-_TEM_MAIS_NOVA_APLICADA = """
-SELECT EXISTS (
-    SELECT 1 FROM inbox i JOIN inbox nova ON nova.patient_key = i.patient_key
-    WHERE i.id = %(id)s AND nova.id > i.id AND nova.status = 'concluida'
-)
+# Mensagem mais nova do mesmo paciente que já foi aplicada (concluida) ou que pode estar sendo
+# aplicada agora (pendente, em posse ou não). Com ela, reprocessar a antiga gravaria um estado
+# velho por cima, ou correria em paralelo com a nova (ADR 0010).
+_MAIS_NOVA_DO_PACIENTE = """
+SELECT 1 FROM inbox nova
+WHERE nova.patient_key = i.patient_key AND nova.id > i.id AND nova.status IN ('concluida', 'pendente')
+"""
+
+_TEM_MAIS_NOVA = f"""
+SELECT EXISTS (SELECT 1 FROM inbox i WHERE i.id = %(id)s AND EXISTS ({_MAIS_NOVA_DO_PACIENTE}))
 """
 
 # Só sai da DLQ o que está na DLQ: um pedido repetido ou fora de hora não mexe em nada.
-# E não sai se o mesmo paciente já tem mensagem mais nova aplicada: reprocessar a antiga
-# gravaria um estado velho por cima (ADR 0010). Ordenar pela hora do evento é o ADR 0003.
-_REPROCESSAR = """
+# Por ids ou por tipo, numa instrução só: o filtro de elegibilidade vem antes do LIMIT, então
+# mensagens bloqueadas no começo da DLQ não escondem as elegíveis que vêm depois.
+_REPROCESSAR = f"""
 WITH alvo AS (
     SELECT id, attempts FROM inbox i
-    WHERE status = 'dlq' AND id = ANY(%(ids)s)
-      AND NOT EXISTS (
-          SELECT 1 FROM inbox nova
-          WHERE nova.patient_key = i.patient_key AND nova.id > i.id AND nova.status = 'concluida'
-      )
+    WHERE status = 'dlq'
+      AND (%(ids)s::bigint[] IS NULL OR id = ANY(%(ids)s))
+      AND (%(tipo)s::text IS NULL OR message_type = %(tipo)s)
+      AND NOT EXISTS ({_MAIS_NOVA_DO_PACIENTE})
+    ORDER BY id
+    LIMIT %(limite)s
     FOR UPDATE
 ),
 auditoria AS (
@@ -88,10 +94,6 @@ SET status = 'pendente', attempts = 0, posse = NULL, next_attempt_at = now(), la
 FROM alvo
 WHERE inbox.id = alvo.id
 RETURNING inbox.id
-"""
-
-_IDS_POR_TIPO = """
-SELECT id FROM inbox WHERE status = 'dlq' AND message_type = %(tipo)s ORDER BY id LIMIT %(limite)s
 """
 
 _METRICAS = """
@@ -118,9 +120,9 @@ class Consultas:
             linha = await (await conexao.execute(_EXISTE, {"id": id_})).fetchone()
             return linha[0] if linha else None
 
-    async def tem_mais_nova_aplicada(self, id_: int) -> bool:
+    async def tem_mais_nova(self, id_: int) -> bool:
         async with self._pool.connection() as conexao:
-            return (await (await conexao.execute(_TEM_MAIS_NOVA_APLICADA, {"id": id_})).fetchone())[0]
+            return (await (await conexao.execute(_TEM_MAIS_NOVA, {"id": id_})).fetchone())[0]
 
     async def falhas(self, id_: int) -> list[Falha]:
         async with self._pool.connection() as conexao:
@@ -128,18 +130,17 @@ class Consultas:
             await cursor.execute(_FALHAS, {"id": id_})
             return await cursor.fetchall()
 
-    async def reprocessar(self, ids: list[int], motivo: str) -> list[int]:
-        """Volta para a fila as mensagens da lista que estão na DLQ. Devolve as que voltaram."""
-        if not ids:
+    async def reprocessar(
+        self, motivo: str, ids: list[int] | None = None, tipo: str | None = None, limite: int = MAXIMO_POR_LOTE
+    ) -> list[int]:
+        """Volta para a fila as mensagens elegíveis da DLQ (da lista `ids`, do `tipo` ou as duas
+        coisas), até `limite`. Devolve as que voltaram."""
+        if ids == []:
             return []
+        parametros = {"ids": ids, "tipo": tipo, "limite": limite, "motivo": motivo}
         async with self._pool.connection() as conexao:
-            cursor = await conexao.execute(_REPROCESSAR, {"ids": ids, "motivo": motivo})
+            cursor = await conexao.execute(_REPROCESSAR, parametros)
             return sorted(linha[0] for linha in await cursor.fetchall())
-
-    async def ids_na_dlq_por_tipo(self, tipo: str, limite: int = MAXIMO_POR_LOTE) -> list[int]:
-        async with self._pool.connection() as conexao:
-            cursor = await conexao.execute(_IDS_POR_TIPO, {"tipo": tipo, "limite": limite})
-            return [linha[0] for linha in await cursor.fetchall()]
 
     async def metricas(self) -> Metricas:
         async with self._pool.connection() as conexao:
@@ -155,6 +156,15 @@ class Consultas:
             return (await (await conexao.execute("SELECT max(nome) FROM schema_migracoes")).fetchone())[0]
 
     async def exigir_esquema_atual(self) -> None:
-        aplicada, esperada = await self.versao_do_esquema(), versao_esperada()
-        if aplicada != esperada:
-            raise RuntimeError(f"esquema na versão {aplicada}, o código espera {esperada}: rode python -m motor.migrar")
+        problema = await self.diagnosticar_esquema()
+        if problema:
+            raise RuntimeError(f"{problema}: rode python -m motor.migrar")
+
+    async def diagnosticar_esquema(self) -> str | None:
+        async with self._pool.connection() as conexao:
+            existe = await (await conexao.execute("SELECT to_regclass('schema_migracoes') IS NOT NULL")).fetchone()
+            aplicadas: set[str] = set()
+            if existe[0]:
+                aplicadas = {n for (n,) in await (await conexao.execute("SELECT nome FROM schema_migracoes")).fetchall()}
+            faltando = [nome for nome, consulta in VERIFICACOES if not (await (await conexao.execute(consulta)).fetchone())[0]]
+        return descrever_problema(aplicadas, faltando)

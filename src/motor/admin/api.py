@@ -6,6 +6,7 @@ Respostas no envelope {"dados": ..., "erro": ..., "meta": ...}.
 
 import logging
 import secrets
+import unicodedata
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -19,7 +20,6 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
 from motor.admin.consultas import MAXIMO_POR_LOTE, Consultas
-from motor.migrar import versao_esperada
 from motor.mllp.cabecalho import TIPOS_ACEITOS
 
 TAMANHO_MINIMO_DO_TOKEN = 32
@@ -37,7 +37,7 @@ class PedidoDeReprocessamento(BaseModel):
     @classmethod
     def _sem_caractere_de_controle(cls, motivo: str) -> str:
         # O text do Postgres não aceita U+0000; os outros de controle não têm por que estar num motivo.
-        if any(ord(c) < 32 for c in motivo):
+        if any(unicodedata.category(c) == "Cc" for c in motivo):
             raise ValueError("motivo com caractere de controle")
         return motivo
 
@@ -101,10 +101,16 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
     async def registrar_acesso(request: Request, seguinte):
         # No lugar do log de acesso do Uvicorn, que grava a URL com a query: só método, rota
         # (o modelo, como /dlq/{id_}/falhas) e status.
-        resposta = await seguinte(request)
-        rota = request.scope.get("route")
-        log.info("acesso", extra={"rota": f"{request.method} {getattr(rota, 'path', '<sem rota>')}",
-                                  "status": resposta.status_code})
+        def registrar(status: int) -> None:
+            rota = getattr(request.scope.get("route"), "path", "<sem rota>")
+            log.info("acesso", extra={"rota": f"{request.method} {rota}", "status": status})
+
+        try:
+            resposta = await seguinte(request)
+        except Exception:
+            registrar(500)
+            raise
+        registrar(resposta.status_code)
         return resposta
 
     @app.exception_handler(HTTPException)
@@ -120,13 +126,13 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
     @app.get("/saude")
     async def saude(banco: Banco) -> dict:
         try:
+            problema = await banco.diagnosticar_esquema()
             aplicada = await banco.versao_do_esquema()
         except Exception as erro:
             log.error("banco inacessível", extra={"erro": type(erro).__name__})
             raise HTTPException(status_code=503, detail="banco inacessível") from erro
-        esperada = versao_esperada()
-        if aplicada != esperada:
-            raise HTTPException(status_code=503, detail=f"esquema na versão {aplicada}, esperada {esperada}")
+        if problema:
+            raise HTTPException(status_code=503, detail=problema)
         return envelope({"status": "ok", "esquema": aplicada})
 
     @app.get("/dlq")
@@ -152,10 +158,11 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
         status = await banco.status(id_)
         if status is None:
             raise HTTPException(status_code=404, detail="mensagem não encontrada")
-        voltaram = await banco.reprocessar([id_], pedido.motivo)
-        if not voltaram and status == "dlq" and await banco.tem_mais_nova_aplicada(id_):
+        voltaram = await banco.reprocessar(pedido.motivo, ids=[id_])
+        if not voltaram and status == "dlq" and await banco.tem_mais_nova(id_):
             raise HTTPException(
-                status_code=409, detail="o paciente já tem mensagem mais nova aplicada; reprocessar gravaria dado velho"
+                status_code=409,
+                detail="o paciente tem mensagem mais nova aplicada ou na fila; reprocessar gravaria dado velho",
             )
         if not voltaram:
             raise HTTPException(status_code=409, detail=f"mensagem não está na DLQ (status {status})")
@@ -164,10 +171,10 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
 
     @app.post("/dlq/reprocessar")
     async def reprocessar_lote(pedido: PedidoDeLote, _: Protegido, banco: Banco) -> dict:
-        ids = pedido.ids if pedido.ids is not None else await banco.ids_na_dlq_por_tipo(pedido.tipo or "")
-        voltaram = await banco.reprocessar(ids, pedido.motivo)
+        voltaram = await banco.reprocessar(pedido.motivo, ids=pedido.ids, tipo=pedido.tipo)
         log.info("reprocessamento em lote pedido", extra={"tipo": pedido.tipo, "status": f"{len(voltaram)} voltaram"})
-        return envelope({"reprocessadas": voltaram}, {"pedidas": len(ids), "ignoradas": len(ids) - len(voltaram)})
+        meta = {"pedidas": len(pedido.ids), "ignoradas": len(pedido.ids) - len(voltaram)} if pedido.ids else {}
+        return envelope({"reprocessadas": voltaram}, meta)
 
     @app.get("/metricas")
     async def metricas(_: Protegido, banco: Banco) -> dict:

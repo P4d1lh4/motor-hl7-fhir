@@ -18,7 +18,7 @@ def test_worker_antigo_nao_conclui_depois_de_dlq_e_reprocessamento(banco: str) -
         vencer_posse(banco)
         segundo = await fila.pegar()
         await fila.falhar(segundo, "mapeamento", permanente=True)  # vai para a DLQ
-        await Consultas(fila._pool).reprocessar([segundo.id], "teste")  # attempts volta a 0
+        await Consultas(fila._pool).reprocessar("teste", ids=[segundo.id])  # attempts volta a 0
         novo = await fila.pegar()  # tentativa 1 de novo, com outra ficha
         concluiu = await fila.concluir(antigo)
         confirmou = await fila.confirmar_posse(antigo, timedelta(0))

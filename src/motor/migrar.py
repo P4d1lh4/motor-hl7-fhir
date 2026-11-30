@@ -25,8 +25,45 @@ CREATE TABLE IF NOT EXISTS schema_migracoes (
 """
 
 
+# O que cada migração deixa no banco. Serve para a linha de base não registrar uma migração
+# cujos objetos não existem, e para a prontidão acusar um banco que diz ter algo que não tem.
+# Toda migração nova ganha uma linha aqui (um teste confere).
+VERIFICACOES: tuple[tuple[str, str], ...] = (
+    ("001_inbox", "SELECT to_regclass('inbox') IS NOT NULL AND to_regclass('inbox_falha') IS NOT NULL"),
+    ("002_reprocessamento", "SELECT to_regclass('inbox_reprocessamento') IS NOT NULL"),
+    (
+        "003_ficha_de_posse",
+        (
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns"
+            " WHERE table_name = 'inbox' AND column_name = 'posse')"
+        ),
+    ),
+)
+
+
 class BancoSemLinhaDeBase(RuntimeError):
     """O banco tem tabelas do projeto, mas nenhum registro de migração."""
+
+
+class LinhaDeBaseInvalida(RuntimeError):
+    """A linha de base declara uma migração cujos objetos não estão no banco."""
+
+
+def descrever_problema(aplicadas: set[str], sem_objetos: list[str]) -> str | None:
+    """None se o banco registra exatamente as migrações do código e tem os objetos de todas."""
+    esperadas = {nome for nome, _ in migracoes()}
+    if aplicadas != esperadas:
+        faltam = sorted(esperadas - aplicadas)
+        sobram = sorted(aplicadas - esperadas)
+        return f"esquema diferente do código (faltam {faltam}, desconhecidas {sobram})"
+    if sem_objetos:
+        return f"migrações registradas sem os objetos no banco: {sem_objetos}"
+    return None
+
+
+def _sem_objetos(conexao: psycopg.Connection, nomes: list[str]) -> list[str]:
+    consultas = dict(VERIFICACOES)
+    return [nome for nome in nomes if not conexao.execute(consultas[nome]).fetchone()[0]]
 
 
 def migracoes() -> list[tuple[str, str]]:
@@ -65,11 +102,12 @@ def _aplicar_com_trava(conexao: psycopg.Connection, todas: list[tuple[str, str]]
     tem_inbox = conexao.execute("SELECT to_regclass('inbox') IS NOT NULL").fetchone()[0]
     conexao.execute(_CRIAR_REGISTRO)
     if linha_de_base is not None:
+        ate = [nome for nome, _ in todas][: [nome for nome, _ in todas].index(linha_de_base) + 1]
+        if faltando := _sem_objetos(conexao, ate):
+            raise LinhaDeBaseInvalida(f"a linha de base declara migrações sem os objetos no banco: {faltando}")
         with conexao.transaction():
-            for nome, _ in todas:
+            for nome in ate:
                 conexao.execute("INSERT INTO schema_migracoes (nome) VALUES (%s) ON CONFLICT DO NOTHING", (nome,))
-                if nome == linha_de_base:
-                    break
     elif tem_inbox and not tem_registro:
         raise BancoSemLinhaDeBase(
             "o banco já tem a tabela inbox mas nenhum registro de migração; rode com "
@@ -88,10 +126,13 @@ def _aplicar_com_trava(conexao: psycopg.Connection, todas: list[tuple[str, str]]
 
 
 def exigir_versao(conexao: psycopg.Connection) -> None:
-    """Para listener, worker e admin: não sobem com o esquema atrasado."""
-    aplicada, esperada = versao_aplicada(conexao), versao_esperada()
-    if aplicada != esperada:
-        raise RuntimeError(f"esquema na versão {aplicada}, o código espera {esperada}: rode python -m motor.migrar")
+    """Para listener, worker e admin: não sobem com o esquema diferente do código."""
+    aplicadas: set[str] = set()
+    if versao_aplicada(conexao) is not None:
+        aplicadas = {n for (n,) in conexao.execute("SELECT nome FROM schema_migracoes")}
+    problema = descrever_problema(aplicadas, _sem_objetos(conexao, [n for n, _ in VERIFICACOES]))
+    if problema:
+        raise RuntimeError(f"{problema}: rode python -m motor.migrar")
 
 
 def main() -> None:
@@ -103,7 +144,7 @@ def main() -> None:
         sys.exit("defina MOTOR_DATABASE_URL")
     try:
         feitas = aplicar(url, argumentos.linha_de_base)
-    except (BancoSemLinhaDeBase, ValueError) as erro:
+    except (BancoSemLinhaDeBase, LinhaDeBaseInvalida, ValueError) as erro:
         sys.exit(str(erro))
     print(f"migrações aplicadas agora: {', '.join(feitas) or 'nenhuma'}; versão {versao_esperada()}")
 

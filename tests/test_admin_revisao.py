@@ -93,4 +93,4 @@ def test_saude_em_banco_sem_registro_de_migracoes(banco: str) -> None:
             conexao.execute("ALTER TABLE schema_migracoes_guardada RENAME TO schema_migracoes")
 
     assert resposta.status_code == 503
-    assert resposta.json()["erro"].startswith("esquema na versão None")
+    assert resposta.json()["erro"].startswith("esquema diferente do código")
