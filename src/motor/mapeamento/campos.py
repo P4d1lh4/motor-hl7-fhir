@@ -4,6 +4,9 @@ O python-hl7 representa um campo sem ^ como texto simples e um campo com ^ como 
 `componentes` esconde essa diferença.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 import hl7
 
 from motor.mllp.cabecalho import ler_dtm_local
@@ -39,18 +42,68 @@ def _primeiro_subcomponente(c: object) -> str:
     return str(c[0]).strip() if c else ""  # type: ignore[index]
 
 
-def nome_humano(xpn: list[str]) -> dict:
+@dataclass(frozen=True)
+class Escapes:
+    """Decodifica as sequências de escape do v2 (2.5.1, seção 2.7) com os delimitadores do MSH.
+
+    \\F\\ \\S\\ \\T\\ \\R\\ \\E\\ viram o delimitador; \\.br\\ e \\.sp\\ viram quebra de linha;
+    \\Xhh..\\ vira os caracteres dos bytes; formatação (\\H\\, \\N\\, \\.in\\...), troca de
+    conjunto de caracteres (\\C..\\, \\M..\\) e sequências desconhecidas saem. Não usa o
+    `unescape` do python-hl7 porque ele registra o campo inteiro no log quando a sequência
+    é inválida, e o conteúdo da mensagem não pode ir para o log.
+    """
+
+    campo: str = "|"
+    componente: str = "^"
+    repeticao: str = "~"
+    subcomponente: str = "&"
+    escape: str = "\\"
+
+    @classmethod
+    def da_mensagem(cls, msg: hl7.Message) -> "Escapes":
+        _, campo, repeticao, comp, sub = msg.separators[:5]
+        return cls(campo, comp, repeticao, sub, msg.esc)
+
+    def __call__(self, texto: str) -> str:
+        if not self.escape or self.escape not in texto:
+            return texto
+        partes = texto.split(self.escape)
+        # Partes ímpares estão entre dois escapes; sem o escape de fechamento, a última fica literal.
+        fechadas = len(partes) if len(partes) % 2 else len(partes) - 1
+        saida = [p if i % 2 == 0 else self._sequencia(p) for i, p in enumerate(partes[:fechadas])]
+        if fechadas < len(partes):
+            saida.append(self.escape + partes[-1])
+        return "".join(saida)
+
+    def _sequencia(self, codigo: str) -> str:
+        fixas = {"F": self.campo, "S": self.componente, "T": self.subcomponente, "R": self.repeticao,
+                 "E": self.escape, ".br": "\n", ".sp": "\n"}
+        if codigo in fixas:
+            return fixas[codigo]
+        if codigo.startswith("X"):
+            try:
+                return bytes.fromhex(codigo[1:]).decode("latin-1")
+            except ValueError:
+                return ""
+        return ""
+
+
+def sem_escapes(texto: str) -> str:
+    return texto
+
+
+def nome_humano(xpn: list[str], texto: Callable[[str], str] = sem_escapes) -> dict:
     """XPN → HumanName (ConceptMap-datatype-xpn-to-humanname). XPN.7 → use fica de fora:
-    a tabela 0200 → name-use não foi conferida."""
+    a tabela 0200 → name-use não foi conferida. `texto` decodifica os escapes do v2."""
     nome: dict = {}
-    if familia := componente(xpn, 1):
+    if familia := texto(componente(xpn, 1)):
         nome["family"] = familia
-    dados = [componente(xpn, 2), *componente(xpn, 3).split()]
+    dados = [texto(componente(xpn, 2)), *texto(componente(xpn, 3)).split()]
     if dados := [d for d in dados if d]:
         nome["given"] = dados
-    if prefixo := componente(xpn, 5):
+    if prefixo := texto(componente(xpn, 5)):
         nome["prefix"] = [prefixo]
-    if sufixo := componente(xpn, 4):
+    if sufixo := texto(componente(xpn, 4)):
         nome["suffix"] = [sufixo]
     return nome
 

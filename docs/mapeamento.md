@@ -26,7 +26,7 @@ No ORU^R01 (mapa de mensagem ORU_R01, conferido em 2026-11-30): PID → Patient 
 | Campo | FHIR | Observação | |
 |---|---|---|---|
 | PID-3 | identifier (todas as repetições; a 1ª é a chave do PUT condicional) | CX → Identifier; system pela autoridade (CX.4) | 🔀 ADR 0009 |
-| PID-5 | name | XPN.1 → family, XPN.2 e XPN.3 (separado por espaço) → given, XPN.4 → suffix, XPN.5 → prefix; XPN.7 → use fica de fora | ✅ |
+| PID-5 | name | XPN.1 → family, XPN.2 e XPN.3 (separado por espaço) → given, XPN.4 → suffix, XPN.5 → prefix; XPN.7 → use fica de fora; sem os escapes do v2 | ✅ |
 | PID-7 | birthDate | com hora: extensão patient-birthTime | ✅ |
 | PID-8 | gender | tabela 0001: F female, M male, U unknown; O, A e N → other | ✅ |
 
@@ -75,12 +75,12 @@ ConceptMaps: tabela 0085 → Observation.status (https://hl7.org/fhir/uv/v2mappi
 | Campo | FHIR | Observação | |
 |---|---|---|---|
 | OBR-3 + OBX-3 + OBX-4 | identifier (chave do PUT condicional) | `<OBR-3.1>/<OBX-3.3>/<OBX-3.1>/<OBX-4>`, cada valor escapado; system `<autoridade do OBR-3>/observation`; OBX repetido no mesmo OBR → DLQ | 🔀 ADR 0002 e 0011 |
-| OBX-2 | (tipo de value[x]) | NM → valueQuantity, ST/TX/FT → valueString, CWE/CE → valueCodeableConcept; outros tipos (SN, NA, DT, TS...) → DLQ | ✅ / 🔀 ADR 0011 |
+| OBX-2 | (tipo de value[x]) | NM → valueQuantity; SN → valueQuantity, valueRange, valueRatio ou valueString pelo comparador e pelo separador (tabela abaixo); NA → component; ST/TX/FT → valueString; CWE/CE → valueCodeableConcept; DT/DTM/TS → valueDateTime; outros tipos (ED, RP, TM, DR, NR...) → DLQ | ✅ / 🔀 ADR 0011 (NA) |
 | OBX-3 | code | CWE → CodeableConcept; obrigatório. Código fora do LOINC é marcado no `Resultado.vocabulario`, sem mudar o recurso | ✅ / 🔀 ADR 0013 |
 | OBX-4 | (só na chave) | o guia indica uma extensão de subidentificador ainda não definida | 🔀 ADR 0011 |
-| OBX-5 | value[x] | uma repetição; mais de uma (Observation.component) → DLQ | ✅ / 🔀 ADR 0011 |
-| OBX-6 | valueQuantity.unit, .code, .system | CWE → Quantity: CWE.2 (ou CWE.1) → unit; CWE.1 → code e CWE.3 → system quando o sistema tem URI conhecido. Unidade fora do UCUM é marcada no `Resultado.vocabulario` | ✅ / 🔀 ADR 0011 e 0013 |
-| OBX-7 | referenceRange.text | | ✅ |
+| OBX-5 | value[x] | uma repetição → value[x]; mais de uma → um `component` por repetição, com o code do OBX-3 (considerações de implementação do guia, "Multiple Occurrences of OBX-5") | ✅ / 🔀 ADR 0011 |
+| OBX-6 | valueQuantity (e low/high do Range, numerator/denominator do Ratio, component) | CWE → Quantity: CWE.2 (ou CWE.1) → unit; CWE.1 → code e CWE.3 → system quando a tabela 0396 dá URI. Unidade fora do UCUM é marcada no `Resultado.vocabulario` | ✅ / 🔀 ADR 0011 e 0013 |
+| OBX-7 | referenceRange.text | sem os escapes do v2 | ✅ |
 | OBX-8 | interpretation (todas as repetições) | tabela 0078: código igual em V3 ObservationInterpretation; sem correspondência (AC, HM, OBX, QCF, TOX) fica no sistema v2-0078 | ✅ / 🔀 ADR 0011 |
 | OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error; vazio ou sem correspondência (B, I, N, O, R, S, V, U) → DLQ | ✅ / 🔀 ADR 0011 |
 | OBX-14 | effectiveDateTime | | ✅ |
@@ -90,7 +90,24 @@ ConceptMaps: tabela 0085 → Observation.status (https://hl7.org/fhir/uv/v2mappi
 
 ## CWE → CodeableConcept (https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-cwe-to-codeableconcept.html)
 
-CWE.1-3 → coding[1] (code, display, system), CWE.4-6 → coding[2], CWE.9 → text. O guia diz que o URI do CWE.3 vem da tabela de vocabulário; essa tabela (0396) não está no projeto, então só LN, SCT e UCUM têm system (URIs do FHIR R4). Outro nome: coding sem system (ADR 0011).
+CWE.1-3 → coding[1] (code, display, system), CWE.4-6 → coding[2], CWE.9 → text. Displays e text sem os escapes do v2. O guia diz que o URI do CWE.3 vem da tabela de vocabulário (0396), mas não publica ConceptMap dela: o projeto usa a lista local `motor.mapeamento.codificacao.TABELA_0396`, com origem no ADR 0011 — LN, SCT, UCUM, I10, I9C, C4 (CPT-4) e HL7nnnn com os URIs do FHIR R4 e do HL7 Terminology; L e 99zzz (locais) com `<URI da instituição do MSH-4>/codesystem/<nome>`. Outro nome: coding sem system (🔀 ADR 0011).
+
+## Tipos de dado do OBX-5
+
+| Tipo | Mapa do guia | FHIR | |
+|---|---|---|---|
+| SN, SN.1 = `<>` ou SN.3 = `+` | linhas SN do mapa do OBX | valueString: SN.1 SN.2 SN.3 SN.4 e a unidade do OBX-6, sem os vazios | ✅ / 🔀 ADR 0011 (sem espaços soltos) |
+| SN, SN.3 = `:` ou `/` | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-sn-to-ratio.html | valueRatio: SN.1 → numerator.comparator, SN.2 → numerator.value, SN.4 → denominator.value; extensão originalText | ✅ |
+| SN, SN.3 = `-` | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-sn-to-range.html | valueRange: SN.2 → low, SN.4 → high; extensão originalText | ✅ |
+| SN, outro SN.3 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-sn-to-quantity.html | valueQuantity: SN.1 → comparator (`=` sai), SN.2 → value; originalText se SN.3 ou SN.4 vierem | ✅ |
+| SN que não cabe acima (número inválido, razão sem um dos números) | linha de recurso do mapa do OBX | valueString | ✅ |
+| NA | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-na-to-sampleddata.html | um `component` por valor, com o code do OBX-3 e valueQuantity; valor vazio → dataAbsentReason `unknown`. O guia manda SampledData, que exige origin e period que o v2 não tem | 🔀 ADR 0011 |
+| DT, DTM | linha `IF OBX-2 IN ("DTM", "DT")` do mapa do OBX | valueDateTime, na precisão do v2 | ✅ |
+| TS | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-ts-to-datetime.html | valueDateTime (TS.1); TS.2 sem destino | ✅ |
+
+## Escapes do v2
+
+`\F\ \S\ \T\ \R\ \E\ \.br\` e `\Xhh\` são decodificados com os delimitadores do MSH em nomes (XPN), displays e text do CWE, unidade do OBX-6, OBX-5 de texto (ST, TX, FT, SN em texto) e OBX-7. Códigos e chaves ficam como vieram. Decodificador próprio (`motor.mapeamento.campos.Escapes`), porque o do python-hl7 registra o campo no log (ADR 0011).
 
 ## Tabelas de vocabulário
 

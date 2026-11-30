@@ -267,6 +267,7 @@
       "code": {
         "coding": [
           {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
             "code": "ASPECTO",
             "display": "Aspecto da amostra"
           }
