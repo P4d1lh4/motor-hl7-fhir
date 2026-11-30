@@ -33,6 +33,10 @@ Três regras não cabem no merge que existia:
 
 **Cancelado libera o leito.** `com_leitos_liberados` passa a valer para `cancelled` também: os itens de `Encounter.location` viram `completed`. O R4 não tem status de local para "nunca esteve aqui"; deixar `active` faria o painel de leitos contar como ocupado o leito de uma admissão cancelada.
 
+### Revisão de 2026-11-30 (Codex, rodada H1–H7)
+- **Evento atrasado não preenche `period.end`.** Uma alta mais velha que um A13 não devolve a data que o A13 apagou. Os outros campos ausentes continuam sendo preenchidos.
+- **Evento sem hora não apaga a hora conhecida.** Sem EVN-2 nem MSH-7, o evento grava o próprio código, mas mantém a hora do último evento aplicado. Sem isso, um evento antigo passaria pela comparação de ordem.
+
 ## Consequências
 - `TIPOS_ACEITOS` e `motor.worker.MAPEADORES` têm ADT^A02, A08, A11 e A13, todos com `mapear_adt`; goldens em `tests/golden/adt_a02`, `adt_a08`, `adt_a11` e `adt_a13`.
 - A regra de tempo depende do relógio do remetente. Duas mensagens com a hora errada podem ser ordenadas errado; a ordem de chegada por paciente (ADR 0003) continua sendo a primeira defesa.

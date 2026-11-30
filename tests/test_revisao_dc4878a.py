@@ -44,7 +44,7 @@ def test_aspas_duplas_do_v2_apagam_o_campo() -> None:
 def test_patient_existente_vai_com_if_match_e_paciente_novo_sem_campos_nulos() -> None:
     resultado = mapear_adt(*ler_mensagem(adt("A03", 'PID|1||PAC1^^^HOSP^MR||SILVA^ANA||""', PV1_A03)))
 
-    existente = montar_bundle(resultado, {"Patient": PATIENT_ATUAL})["entry"][0]
+    existente = montar_bundle(resultado, {resultado.recursos[0].urn: PATIENT_ATUAL})["entry"][0]
     novo = montar_bundle(resultado)["entry"][0]
 
     assert existente["request"] == {"method": "PUT", "url": "Patient/7", "ifMatch": 'W/"2"'}

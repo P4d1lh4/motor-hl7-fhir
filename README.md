@@ -137,7 +137,7 @@ O script `scripts/carga.py` gera mensagens sintéticas (por paciente, ADT^A01, O
 | Atraso inbox → FHIR p50 / p95 | 231 s / 421 s |
 | DLQ ao final | 0 desta carga |
 
-Medido em 2026-11-30 (lote 14C3DD), com o Compose no Docker Desktop do Windows 11, 12 CPUs e 7,7 GiB para o Docker. O atraso é quase todo fila: o listener aceita cerca de 150 mensagens por segundo, e o worker com o HAPI converte 15,5. A vazão limita; o ACK não.
+Medido em 2026-11-30 (lote 14C3DD, commit f913544, antes de o ORU passar a ler a versão atual de cada resultado: [ADR 0011](docs/adr/0011-oru-r01.md)), com o Compose no Docker Desktop do Windows 11, 12 CPUs e 7,7 GiB para o Docker. O atraso é quase todo fila: o listener aceita cerca de 150 mensagens por segundo, e o worker com o HAPI converte 15,5. A vazão limita; o ACK não.
 
 A qualquer momento, `/metricas?janela_segundos=300` dá a vazão e o atraso dos últimos 5 minutos (cálculo no [ADR 0010](docs/adr/0010-api-admin.md)).
 

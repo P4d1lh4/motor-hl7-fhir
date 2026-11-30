@@ -46,14 +46,16 @@ def mapear_oru(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str,
     for obr, obxs in _pedidos(msg):
         for obx in obxs:
             vocabulario += _vocabulario(obx)
-        observacoes = [_observation(obr, obx, instituicao, paciente, encontro, autoridades) for obx in obxs]
-        chaves = [o.identificador for o in observacoes]
-        if len(set(chaves)) != len(chaves):
-            raise ErroDeMapeamento("OBX repetido no mesmo OBR (mesmo OBX-3 e OBX-4)")
+        observacoes = [_observation(msg, obr, obx, instituicao, paciente, encontro, autoridades) for obx in obxs]
         relatorio = _diagnostic_report(obr, instituicao, paciente, encontro, observacoes, autoridades)
         recursos.extend((*observacoes, relatorio))
     if len(recursos) == 1 + len(da_visita):
         raise ErroDeMapeamento("segmento OBR ausente")
+    # Dois recursos com a mesma chave dariam o mesmo fullUrl e o mesmo PUT no Bundle (bdl-7):
+    # OBX repetido num OBR (OBX-3 e OBX-4 iguais) ou dois OBR com o mesmo OBR-3.
+    chaves = [(r.tipo, r.identificador) for r in recursos]
+    if len(set(chaves)) != len(chaves):
+        raise ErroDeMapeamento("OBR ou OBX repetido (mesma chave na mensagem)")
     return Resultado(tuple(recursos), vocabulario)
 
 
@@ -206,6 +208,7 @@ def _chave_observation(
 
 
 def _observation(
+    msg: hl7.Message,
     obr: hl7.Segment,
     obx: hl7.Segment,
     instituicao: str,
@@ -225,7 +228,7 @@ def _observation(
         corpo["encounter"] = referencia(encontro)
     if efetivo := _instante(obx, "OBX", 14):
         corpo["effectiveDateTime"] = efetivo
-    corpo.update(_valor(obx))
+    corpo.update(_valor(msg, obx))
     if interpretacoes := [_interpretacao(componente(c, 1)) for c in repeticoes(obx, 8) if componente(c, 1)]:
         corpo["interpretation"] = interpretacoes
     if faixa := componente(_primeira(obx, 7), 1):
@@ -233,7 +236,7 @@ def _observation(
     return Recurso("Observation", chave, MappingProxyType(corpo))
 
 
-def _valor(obx: hl7.Segment) -> dict:
+def _valor(msg: hl7.Message, obx: hl7.Segment) -> dict:
     """OBX-2 escolhe o value[x]; OBX-5 com mais de uma repetição (Observation.component) e os
     demais tipos (SN, NA, DT, TS...) ainda não são mapeados."""
     tipo = componente(_primeira(obx, 2), 1)
@@ -246,7 +249,8 @@ def _valor(obx: hl7.Segment) -> dict:
     if tipo == "NM":
         return {"valueQuantity": _quantidade(componente(valor, 1), _primeira(obx, 6))}
     if tipo in TIPOS_TEXTO:
-        return {"valueString": componente(valor, 1)}
+        # Escapes do v2 (\F\, \S\, \T\, \R\, \E\, \.br\) com os delimitadores do MSH.
+        return {"valueString": msg.unescape(componente(valor, 1)).replace("\r", "\n")}
     if tipo in TIPOS_CODIFICADOS:
         return {"valueCodeableConcept": _codeable_concept(valor)}
     raise ErroDeMapeamento("OBX-2 sem mapeamento")

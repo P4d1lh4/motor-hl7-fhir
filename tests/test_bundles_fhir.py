@@ -22,11 +22,13 @@ conferir_validacao = _carregar("conferir_validacao")
 
 
 def test_gera_um_bundle_de_transacao_por_golden(tmp_path: Path) -> None:
-    (tmp_path / "golden-removido.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "adt_a99__removido.json").write_text("{}", encoding="utf-8")  # golden que saiu
+    (tmp_path / "configuracao.json").write_text("{}", encoding="utf-8")  # não é do gerador
     gerados = gerar_bundles.gerar(GOLDEN, tmp_path)
 
     esperados = sorted(f"{m.parent.name}__{m.stem}.json" for m in GOLDEN.glob("*/*.hl7"))
-    assert sorted(p.name for p in tmp_path.glob("*.json")) == esperados
+    assert sorted(p.name for p in tmp_path.glob("*__*.json")) == esperados
+    assert (tmp_path / "configuracao.json").is_file()
     assert len(gerados) == len(esperados)
     for arquivo in gerados:
         bundle = json.loads(arquivo.read_text(encoding="utf-8"))

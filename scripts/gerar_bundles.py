@@ -37,7 +37,7 @@ def gerar(golden: Path, saida: Path) -> list[Path]:
     if not mensagens:
         raise FileNotFoundError(f"nenhum .hl7 em {golden}")
     saida.mkdir(parents=True, exist_ok=True)
-    for antigo in saida.glob("*.json"):
+    for antigo in saida.glob("*__*.json"):  # só os que este script gera: <tipo>__<nome>.json
         antigo.unlink()
     gerados = []
     for mensagem in mensagens:

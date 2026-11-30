@@ -93,9 +93,10 @@ class Worker:
         if mapear is None:
             raise ErroDeMapeamento("tipo de mensagem ainda sem mapeamento")
         resultado = mapear(cabecalho, msg)
-        # Patient e Encounter são mesclados sobre a versão atual (ADR 0002); Location não.
+        # Patient, Encounter e os resultados do ORU são mesclados sobre a versão atual
+        # (ADR 0002 e 0011); Location não.
         atuais = {
-            recurso.tipo: await self._hapi.buscar(recurso.tipo, recurso.identificador)
+            recurso.urn: await self._hapi.buscar(recurso.tipo, recurso.identificador)
             for recurso in resultado.recursos
             if recurso.tipo in MESCLADORES
         }

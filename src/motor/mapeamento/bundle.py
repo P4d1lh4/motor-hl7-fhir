@@ -21,12 +21,13 @@ STATUS_SEM_LEITO = frozenset({"finished", "cancelled"})  # os leitos do Encounte
 
 
 def montar_bundle(resultado: Resultado, atuais: Mapping[str, Json | None] | None = None) -> dict:
-    """`atuais`: a versão no servidor de cada tipo mesclável ("Patient", "Encounter"), ou None."""
+    """`atuais`: a versão no servidor de cada recurso mesclável, pelo `urn` do recurso mapeado
+    (um ORU traz várias Observations), ou None se ele ainda não existe."""
     atuais = atuais or {}
     return {
         "resourceType": "Bundle",
         "type": "transaction",
-        "entry": [_entrada(r, atuais.get(r.tipo)) for r in resultado.recursos],
+        "entry": [_entrada(r, atuais.get(r.urn)) for r in resultado.recursos],
     }
 
 
@@ -52,6 +53,7 @@ def aplicar_encounter(atual: Json, novo: Json) -> dict:
     Atrasado é o evento mais velho que o último aplicado, ou o que mudaria o status de um jeito
     que `status_resultante` não deixa (por exemplo, a admissão que chega depois da alta).
     """
+    novo = _com_hora_conhecida(atual, novo)
     if _atrasado(atual, novo):
         return com_leitos_liberados(_preencher_ausentes(atual, novo))
     mesclado = _base(atual)
@@ -87,8 +89,48 @@ def com_leitos_liberados(encontro: Json) -> dict:
     return resultado
 
 
+def aplicar_resultado(atual: Json, novo: Json) -> dict:
+    """DiagnosticReport e Observation: a mensagem traz o recurso inteiro, então ele substitui o
+    atual, exceto quando é menos avançado (ADR 0011). Um preliminar atrasado não desfaz o final;
+    a correção (corrected, amended) e o cancelamento (cancelled, entered-in-error) passam."""
+    if _ordem_do_resultado(novo.get("status")) < _ordem_do_resultado(atual.get("status")):
+        return _base(atual)
+    return {**{k: v for k, v in novo.items() if v is not None}, "id": atual["id"]}
+
+
+ORDEM_DO_RESULTADO: Mapping[str, int] = {
+    "registered": 0,
+    "partial": 1,
+    "preliminary": 1,
+    "final": 2,
+    "amended": 3,
+    "corrected": 3,
+    "appended": 3,
+}
+
+
+def _ordem_do_resultado(status: str | None) -> int:
+    """Status fora da escala (cancelled, entered-in-error, unknown) sempre passa."""
+    return ORDEM_DO_RESULTADO.get(status or "", max(ORDEM_DO_RESULTADO.values()) + 1)
+
+
+def _com_hora_conhecida(atual: Json, novo: Json) -> Json:
+    """Evento sem hora (sem EVN-2 nem MSH-7) não apaga a hora do último evento aplicado: sem
+    ela, um evento antigo passaria pela comparação de ordem (ADR 0012)."""
+    codigo, instante = evento.ler(novo)
+    _, instante_atual = evento.ler(atual)
+    if codigo is None or instante is not None or instante_atual is None:
+        return novo
+    extensoes = [e for e in novo.get("extension") or [] if e.get("url") != evento.URL]
+    return {**novo, "extension": [*extensoes, evento.extensao(codigo, instante_atual)]}
+
+
 def _atrasado(atual: Json, novo: Json) -> bool:
     codigo, instante = evento.ler(novo)
+    if codigo is None:
+        # Encounter de um ORU (sem evento ADT): o laudo se liga ao atendimento, mas quem define
+        # status e leitos é o ADT. Só preenche o que falta (ADR 0011).
+        return True
     _, instante_atual = evento.ler(atual)
     if instante is not None and instante_atual is not None and instante < instante_atual:
         return True
@@ -103,7 +145,9 @@ def _preencher_ausentes(atual: Json, novo: Json) -> dict:
     mesclado = _base(atual)
     for chave, valor in novo.items():
         if chave == "period":
-            _definir_periodo(mesclado, {**(valor or {}), **atual.get("period", {})})
+            # Sem `end`: uma alta atrasada não devolve a data que um A13 mais novo apagou.
+            sem_fim = {k: v for k, v in (valor or {}).items() if k != "end"}
+            _definir_periodo(mesclado, {**sem_fim, **atual.get("period", {})})
         elif chave == "identifier":
             _aplicar_campo(mesclado, atual, chave, valor)
         elif chave not in atual and valor is not None:
@@ -114,6 +158,8 @@ def _preencher_ausentes(atual: Json, novo: Json) -> dict:
 MESCLADORES: Mapping[str, Callable[[Json, Json], dict]] = {
     "Patient": aplicar_patient,
     "Encounter": aplicar_encounter,
+    "DiagnosticReport": aplicar_resultado,
+    "Observation": aplicar_resultado,
 }
 
 

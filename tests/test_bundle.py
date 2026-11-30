@@ -1,6 +1,7 @@
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from motor.mapeamento import evento
 from motor.mapeamento.adt import mapear_adt
 from motor.mapeamento.bundle import aplicar_encounter, montar_bundle
 from motor.mllp.cabecalho import ler_mensagem
@@ -50,7 +51,9 @@ def test_encounter_existente_e_mesclado_e_gravado_com_if_match() -> None:
         "hospitalization": {"admitSource": {"text": "veio de outro evento"}},
     }
 
-    encontro = montar_bundle(resultado(), {"Encounter": atual})["entry"][-1]
+    mapeado = resultado()
+    urn = next(r.urn for r in mapeado.recursos if r.tipo == "Encounter")
+    encontro = montar_bundle(mapeado, {urn: atual})["entry"][-1]
 
     assert encontro["request"] == {"method": "PUT", "url": "Encounter/42", "ifMatch": 'W/"3"'}
     corpo = encontro["resource"]
@@ -63,7 +66,9 @@ def test_encounter_existente_e_mesclado_e_gravado_com_if_match() -> None:
 def test_mescla_preserva_o_fim_do_periodo_que_o_evento_nao_traz() -> None:
     atual = {"id": "1", "period": {"start": "a", "end": "b"}}
 
-    assert aplicar_encounter(atual, {"period": {"start": "c"}})["period"] == {"start": "c", "end": "b"}
+    do_adt = {"period": {"start": "c"}, "extension": [evento.extensao("A08", None)]}
+
+    assert aplicar_encounter(atual, do_adt)["period"] == {"start": "c", "end": "b"}
 
 
 def test_mescla_nao_altera_o_atual() -> None:
