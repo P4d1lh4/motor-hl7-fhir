@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** ADT^A01 funciona de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ADT^A03 e ORU^R01 ainda vão para a DLQ (sem mapeamento); a API admin lista a DLQ e reprocessa depois que o mapeamento existir.
+> **Situação:** ADT^A01 e ADT^A03 funcionam de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ORU^R01 ainda vai para a DLQ (sem mapeamento); a API admin lista a DLQ e reprocessa depois que o mapeamento existir, como foi feito com as altas quando o A03 passou a ser mapeado.
 
 ## Escopo do MVP
 
@@ -72,7 +72,7 @@ src/motor/
   mllp/        enquadramento, cabeçalho, ACK e servidor asyncio (feito)
   inbox.py     gravação idempotente (feito)
   fila.py      SKIP LOCKED, posse por prazo, ordem por paciente, DLQ (feito)
-  mapeamento/  ADT^A01 → Patient, Location, Encounter; Bundle de transação (feito)
+  mapeamento/  ADT^A01 e A03 → Patient, Location, Encounter; Bundle de transação (feito)
   hapi.py      cliente FHIR; falha transitória ou permanente (feito)
   worker.py    laço do worker (feito)
   admin/       API admin da DLQ (feito)

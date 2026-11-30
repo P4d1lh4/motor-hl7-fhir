@@ -122,6 +122,13 @@ def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str
     return locais
 
 
+def _instante_do_campo(pv1: hl7.Segment, campo: int) -> str | None:
+    try:
+        return instante_fhir(componente(next(iter(repeticoes(pv1, campo)), []), 1))
+    except ValueError as erro:
+        raise ErroDeMapeamento(f"PV1-{campo} inválido") from erro
+
+
 def _encounter(
     pv1: hl7.Segment,
     cabecalho: Cabecalho,
@@ -153,12 +160,13 @@ def _encounter(
         raise ErroDeMapeamento("PV1-2 sem classe de Encounter")
     corpo["class"] = classe
 
-    try:
-        inicio = instante_fhir(componente(next(iter(repeticoes(pv1, 44)), []), 1))
-    except ValueError as erro:
-        raise ErroDeMapeamento("PV1-44 inválido") from erro
-    if inicio:
-        corpo["period"] = {"start": inicio}
+    periodo = {
+        chave: valor
+        for chave, campo in (("start", 44), ("end", 45))
+        if (valor := _instante_do_campo(pv1, campo))
+    }
+    if periodo:
+        corpo["period"] = periodo
     if local:
         corpo["location"] = [
             {"location": referencia(local), "status": "planned" if classe_v2 == "P" else "active"}

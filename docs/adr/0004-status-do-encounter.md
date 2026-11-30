@@ -1,6 +1,6 @@
 # 0004. Status do Encounter e a falta de mapa para ADT^A03
 
-Status: proposto
+Status: aceito (2026-11-30)
 
 ## Contexto
 O guia HL7 Version 2 to FHIR 1.0.0 não tem mapa de mensagem para ADT^A03. A lista de mapas de mensagem traz A01, A02, A05, A06, A09, A11 e A17 (https://hl7.org/fhir/uv/v2mappings/message_maps.html).
@@ -15,6 +15,10 @@ As duas podem discordar, por exemplo numa A03 sem PV1-45.
 - A03 usa o mapa de segmentos do A01 (mesma estrutura PID/PV1).
 - O status vem do tipo de evento (tabela 0003). A regra do PV1 só vale para o A08, que mapeia para unknown.
 - Um teste cobre a A03 sem PV1-45.
+- PV1-44 e PV1-45 vão para `period.start` e `period.end`, como no mapa do PV1.
+- **Encounter `finished` libera os leitos:** os itens de `Encounter.location` passam a `completed` ("o paciente esteve aqui"). O mapa do PV1 põe PV1-3 como `active` em qualquer evento; numa alta, isso faria o painel de leitos contar como ocupado o leito de quem já saiu. O mapeamento segue o guia (`active`); a troca acontece ao montar o Bundle (`com_leitos_liberados`).
+
+Implementado em 2026-11-30: o worker usa o mesmo mapeador para A01 e A03 (`motor.worker.MAPEADORES`), com golden em `tests/golden/adt_a03/`.
 
 ## Consequências
 É um desvio documentado do guia. O README cita esta decisão.

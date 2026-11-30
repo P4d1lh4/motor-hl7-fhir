@@ -36,10 +36,35 @@ def aplicar_encounter(atual: Mapping[str, Any], novo: Mapping[str, Any]) -> dict
             mesclado["period"] = {**atual.get("period", {}), **valor}
         elif chave == "identifier":
             mesclado["identifier"] = _mesclar_identificadores(atual.get("identifier", []), valor)
+        elif chave == "status":
+            mesclado["status"] = status_resultante(atual.get("status"), valor)
         else:
             mesclado[chave] = valor
     mesclado["id"] = atual["id"]
-    return mesclado
+    return com_leitos_liberados(mesclado)
+
+
+def status_resultante(atual: str | None, do_evento: str) -> str:
+    """Uma admissão ou transferência que chega depois da alta não reabre o Encounter (ADR 0003).
+
+    Reabrir uma alta é papel do A13 (cancelar alta), que ainda não é mapeado: quando for, esta
+    regra precisa saber qual evento chegou.
+    """
+    if atual == "finished" and do_evento == "in-progress":
+        return "finished"
+    return do_evento
+
+
+def com_leitos_liberados(encontro: Mapping[str, Any]) -> dict:
+    """Encounter finalizado: os locais dele passam a `completed` ("o paciente esteve aqui").
+
+    O mapa do PV1 põe PV1-3 como `active` em qualquer evento; numa alta, isso faria o painel
+    de leitos contar como ocupado o leito de quem já saiu (ADR 0004).
+    """
+    resultado = dict(encontro)
+    if resultado.get("status") == "finished" and "location" in resultado:
+        resultado["location"] = [{**local, "status": "completed"} for local in resultado["location"]]
+    return resultado
 
 
 def _mesclar_identificadores(atuais: list, novos: list) -> list:
@@ -62,8 +87,9 @@ def _entrada(recurso: Recurso, encounter_atual: Mapping[str, Any] | None) -> dic
                 "ifMatch": f'W/"{versao}"',
             },
         }
+    corpo = com_leitos_liberados(recurso.corpo) if recurso.tipo == "Encounter" else dict(recurso.corpo)
     return {
         "fullUrl": recurso.urn,
-        "resource": dict(recurso.corpo),
+        "resource": corpo,
         "request": {"method": "PUT", "url": f"{recurso.tipo}?{busca(recurso.identificador)}"},
     }

@@ -109,7 +109,7 @@ def test_recusa_do_servidor_vai_para_a_dlq(banco: str) -> None:
 
 
 def test_mensagem_sem_mapeamento_vai_para_a_dlq_sem_chamar_o_servidor(banco: str) -> None:
-    crua = A01.replace(b"ADT^A01^ADT_A01", b"ADT^A03^ADT_A03")
+    crua = A01.replace(b"ADT^A01^ADT_A01", b"ORU^R01^ORU_R01")
     id_ = gravar(banco, crua)
     fhir = FhirFalso()
 

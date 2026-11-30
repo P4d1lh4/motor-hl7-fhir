@@ -32,9 +32,10 @@ from motor.mllp.cabecalho import Cabecalho, MensagemInvalida, ler_mensagem
 
 Mapeador = Callable[[Cabecalho, hl7.Message], Resultado]
 
-# ADT^A03 e ORU^R01 entram aqui quando tiverem mapeamento. Até lá vão para a DLQ e podem ser
-# reprocessados depois.
-MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt}
+# O guia não tem mapa de mensagem para o A03: ele usa os mapas de segmento do A01, e o status
+# vem do evento (ADR 0004). ORU^R01 entra quando tiver mapeamento; até lá vai para a DLQ e pode
+# ser reprocessado depois.
+MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt, "ADT^A03": mapear_adt}
 
 ESPERA_SEM_TRABALHO = 1.0  # segundos entre consultas quando a fila está vazia
 ESPERA_DEPOIS_DE_ERRO = 5.0  # segundos, quando o banco falha ao concluir ou registrar falha

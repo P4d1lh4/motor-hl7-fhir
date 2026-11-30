@@ -10,7 +10,7 @@ Legenda: ✅ lido na página do guia · ⚠️ não conferido · 🔀 desvio, co
 | Mensagem | Mapa do guia | Situação |
 |---|---|---|
 | ADT^A01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-adt-a01-to-bundle.html | ✅ |
-| ADT^A03 | não existe no guia | 🔀 ADR 0004 |
+| ADT^A03 | não existe no guia; usa os mapas de segmento do A01 | 🔀 ADR 0004 (feito) |
 | ORU^R01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-oru-r01-to-bundle.html | ✅ |
 
 No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport.result` aponta para cada Observation, e a Observation aponta para Patient e Encounter.
@@ -33,8 +33,9 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | PV1-19 | identifier | tipo VN (v2-0203), text "visit number"; sem CX.4, autoridade = MSH-4 | 🔀 ADR 0009 |
 | (PID) | subject | referência ao Patient da mesma mensagem (mapa de mensagem ADT_A01) | ✅ |
 | PV1-44 | period.start | na precisão do v2 (2026-11 continua 2026-11) | ✅ |
-| PV1-45 | period.end | preenchido → status finished | ✅ |
-| (evento) | status | tabela 0003: A01 in-progress, A03 finished | 🔀 ADR 0004 |
+| PV1-45 | period.end | o status vem do evento (A03 → finished), mesmo sem PV1-45 | ✅ / 🔀 ADR 0004 |
+| (evento) | status | tabela 0003: A01 in-progress, A03 finished; A01 depois da alta não reabre | 🔀 ADR 0003 e 0004 |
+| (status finished) | location.status | completed (o guia deixa active) | 🔀 ADR 0004 |
 
 ## OBR → DiagnosticReport (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-obr-to-diagnosticreport.html)
 
