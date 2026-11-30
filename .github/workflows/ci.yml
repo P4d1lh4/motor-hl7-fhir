@@ -36,3 +36,38 @@ jobs:
         run: python -m ruff check .
       - name: Pytest
         run: python -m pytest -q
+
+  # Valida os Bundles dos goldens no validador oficial do HL7, em R4 (ADR 0014).
+  validar-fhir:
+    runs-on: ubuntu-latest
+    env:
+      VALIDADOR_VERSAO: "7.0.6"
+      VALIDADOR_SHA256: 2686590539f0b3ba7683149b25d78249f6886c04e2c326e884c5049d8947df89
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar
+        run: python -m pip install -e .
+      - name: Gerar os Bundles dos goldens
+        run: python scripts/gerar_bundles.py build/bundles-fhir
+      - name: Baixar o validador e conferir o SHA-256
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/validator_cli.jar" \
+            "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/${VALIDADOR_VERSAO}/validator_cli.jar"
+          echo "${VALIDADOR_SHA256}  $RUNNER_TEMP/validator_cli.jar" | sha256sum -c -
+      - name: Validar em R4
+        run: |
+          java -jar "$RUNNER_TEMP/validator_cli.jar" build/bundles-fhir/*.json \
+            -version 4.0.1 \
+            -extension http://hospital-sintetico.example \
+            -display-issues-are-warnings \
+            -output build/validacao-fhir.json
+      - name: Conferir erros na saída
+        if: always()
+        run: python scripts/conferir_validacao.py build/validacao-fhir.json

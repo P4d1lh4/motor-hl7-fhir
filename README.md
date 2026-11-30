@@ -50,6 +50,7 @@ A DLQ não é outra tabela: é um status da própria inbox ([ADR 0001](docs/adr/
 - [0011](docs/adr/0011-oru-r01.md) ORU^R01. Chave da Observation pelo caminho OBR/OBX e system do OBR-2/OBR-3 pela autoridade, onde o guia não dá regra para PUT condicional.
 - [0012](docs/adr/0012-eventos-adt-fora-de-ordem.md) A02, A08, A11 e A13. O Encounter guarda o último evento aplicado, o merge mantém o histórico de leitos, só o A13 reabre uma alta e só uma A01 tira do cancelado.
 - [0013](docs/adr/0013-vocabulario-loinc-ucum.md) LOINC e UCUM sem rede. OBX-3 conta como LOINC pelo sistema `LN` declarado e o dígito verificador; OBX-6 conta como UCUM pelo sistema `UCUM` declarado e a sintaxe. A taxa de não mapeados sai de `scripts/vocabulario.py`.
+- [0014](docs/adr/0014-validacao-fhir-no-ci.md) Validação no CI. O Bundle de cada golden passa no validador oficial do HL7 (7.0.6, SHA-256 conferido) em R4; só erro quebra.
 
 ## Como rodar
 
@@ -101,6 +102,24 @@ O script `scripts/vocabulario.py` roda o mapeamento sobre arquivos `.hl7` (ou pa
 ```
 
 O worker também registra, no log de cada mensagem convertida, as contagens `codigos_fora_loinc` e `unidades_fora_ucum` (só os números).
+
+### Validação FHIR (validador oficial do HL7)
+
+O job `validar-fhir` do CI gera o Bundle de transação de cada golden e valida em R4 com o `validator_cli.jar` do HL7. Só issue `error` ou `fatal` quebra; `warning` não. Opções e limitações no [ADR 0014](docs/adr/0014-validacao-fhir-no-ci.md).
+
+| Validador | |
+|---|---|
+| Versão | 7.0.6 |
+| URL | https://github.com/hapifhir/org.hl7.fhir.core/releases/download/7.0.6/validator_cli.jar |
+| SHA-256 | `2686590539f0b3ba7683149b25d78249f6886c04e2c326e884c5049d8947df89` |
+
+Para rodar localmente (pede Java 17 e o jar baixado fora do repositório, com o hash conferido):
+
+```powershell
+.venv\Scripts\python scripts\gerar_bundles.py
+java -jar C:\caminhoalidator_cli.jar buildundles-fhir\*.json -version 4.0.1 -extension http://hospital-sintetico.example -display-issues-are-warnings -output buildalidacao-fhir.json
+.venv\Scripts\python scripts\conferir_validacao.py buildalidacao-fhir.json
+```
 
 ### Teste de carga
 
@@ -157,7 +176,8 @@ src/motor/
   migracoes/     SQL do esquema, aplicado por migrar.py
   log.py         log só com campos permitidos
 scripts/         enviar.py: manda um .hl7 por MLLP; vocabulario.py: taxa de LOINC e UCUM não mapeados;
-                 carga.py: teste de carga (vazão, atraso e DLQ)
+                 carga.py: teste de carga (vazão, atraso e DLQ); gerar_bundles.py e
+                 conferir_validacao.py: Bundles dos goldens e saída do validador FHIR
 tests/           testes unitários e de integração
   golden/        mensagem v2 de entrada + Bundle esperado, por tipo
 docs/
