@@ -27,7 +27,7 @@ from motor.fila import PRAZO_DE_POSSE, Fila, Item
 from motor.hapi import TEMPO_LIMITE, ErroPermanente, Hapi
 from motor.mapeamento import ErroDeMapeamento, Resultado
 from motor.mapeamento.adt import mapear_adt
-from motor.mapeamento.bundle import montar_bundle
+from motor.mapeamento.bundle import MESCLADORES, montar_bundle
 from motor.mllp.cabecalho import Cabecalho, MensagemInvalida, ler_mensagem
 
 Mapeador = Callable[[Cabecalho, hl7.Message], Resultado]
@@ -83,11 +83,13 @@ class Worker:
         if mapear is None:
             raise ErroDeMapeamento("tipo de mensagem ainda sem mapeamento")
         resultado = mapear(cabecalho, msg)
-        atual = None
-        for recurso in resultado.recursos:
-            if recurso.tipo == "Encounter":
-                atual = await self._hapi.buscar("Encounter", recurso.identificador)
-        bundle = montar_bundle(resultado, atual)
+        # Patient e Encounter são mesclados sobre a versão atual (ADR 0002); Location não.
+        atuais = {
+            recurso.tipo: await self._hapi.buscar(recurso.tipo, recurso.identificador)
+            for recurso in resultado.recursos
+            if recurso.tipo in MESCLADORES
+        }
+        bundle = montar_bundle(resultado, atuais)
         # Um worker que demorou (ou ficou parado) não envia depois de perder a posse: outro
         # pode já ter gravado uma versão mais nova. Resta a janela da própria chamada HTTP,
         # que cabe na margem; uma requisição que o servidor aplica depois do tempo limite do

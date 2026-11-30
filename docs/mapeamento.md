@@ -24,6 +24,8 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | PID-7 | birthDate | com hora: extensão patient-birthTime | ✅ |
 | PID-8 | gender | tabela 0001: F female, M male, U unknown; O, A e N → other | ✅ |
 
+Campo vazio no PID mantém o valor gravado; `""` apaga (PID-5, PID-7, PID-8). O Patient existente é mesclado e gravado com `If-Match` (ADR 0002).
+
 ## PV1 → Encounter (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-pv1-to-encounter.html)
 
 | Campo | FHIR | Observação | |
@@ -34,7 +36,7 @@ No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport
 | (PID) | subject | referência ao Patient da mesma mensagem (mapa de mensagem ADT_A01) | ✅ |
 | PV1-44 | period.start | na precisão do v2 (2026-11 continua 2026-11) | ✅ |
 | PV1-45 | period.end | o status vem do evento (A03 → finished), mesmo sem PV1-45 | ✅ / 🔀 ADR 0004 |
-| (evento) | status | tabela 0003: A01 in-progress, A03 finished; A01 depois da alta não reabre | 🔀 ADR 0003 e 0004 |
+| (evento) | status | tabela 0003: A01 in-progress, A03 finished; A01 depois da alta não reabre nem troca os dados da alta | 🔀 ADR 0003 e 0004 |
 | (status finished) | location.status | completed (o guia deixa active) | 🔀 ADR 0004 |
 
 ## OBR → DiagnosticReport (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-obr-to-diagnosticreport.html)

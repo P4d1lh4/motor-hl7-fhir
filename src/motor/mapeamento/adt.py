@@ -21,6 +21,7 @@ from motor.mllp.cabecalho import Cabecalho
 from motor.vocab import CodigoForaDaTabela, Tabela, carregar
 
 BIRTH_TIME = "http://hl7.org/fhir/StructureDefinition/patient-birthTime"
+NULO_V2 = '""'  # no HL7 v2, "" num campo quer dizer "apague o valor atual"
 
 # PL → Location, do menos para o mais detalhado: (componente do PL, código physicalType).
 # O ponto de cuidado (PL.1) não tem código no guia ("extension??-poc"), então fica sem physicalType.
@@ -69,23 +70,40 @@ def _patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str])
     identificadores = [_identificador_cx(cx, "MR", instituicao, autoridades) for cx in cxs]
     corpo: dict = {"resourceType": "Patient", "identifier": identificadores}
 
-    if nomes := [n for n in (nome_humano(x) for x in repeticoes(pid, 5)) if n]:
+    # Campo vazio no v2 = não informado: o campo fica fora do corpo e o servidor mantém o que
+    # tem. `""` = apagar: o campo vai como None, e o merge o remove (ADR 0002).
+    if _e_nulo(pid, 5):
+        corpo["name"] = None
+    elif nomes := [n for n in (nome_humano(x) for x in repeticoes(pid, 5)) if n]:
         corpo["name"] = nomes
+
     sexo = componente(next(iter(repeticoes(pid, 8)), []), 1)
-    if sexo and (genero := _traduzir(Tabela.SEXO, sexo)):
+    if sexo == NULO_V2:
+        corpo["gender"] = None
+    elif sexo and (genero := _traduzir(Tabela.SEXO, sexo)):
         corpo["gender"] = genero["code"]
+
     nascimento = componente(next(iter(repeticoes(pid, 7)), []), 1)
-    try:
-        data, hora = data_fhir(nascimento)
-    except ValueError as erro:
-        raise ErroDeMapeamento("PID-7 inválido") from erro
-    if data:
-        corpo["birthDate"] = data
-    if hora:
-        corpo["_birthDate"] = {"extension": [{"url": BIRTH_TIME, "valueDateTime": hora}]}
+    if nascimento == NULO_V2:
+        corpo["birthDate"] = None
+        corpo["_birthDate"] = None
+    else:
+        try:
+            data, hora = data_fhir(nascimento)
+        except ValueError as erro:
+            raise ErroDeMapeamento("PID-7 inválido") from erro
+        if data:
+            corpo["birthDate"] = data
+            # Sem hora, a extensão de uma data antiga com hora não pode sobrar.
+            corpo["_birthDate"] = {"extension": [{"url": BIRTH_TIME, "valueDateTime": hora}]} if hora else None
 
     primeiro = identificadores[0]
     return Recurso("Patient", Identificador.de(primeiro), MappingProxyType(corpo))
+
+
+def _e_nulo(segmento: hl7.Segment, campo: int) -> bool:
+    repeticoes_do_campo = repeticoes(segmento, campo)
+    return repeticoes_do_campo == [[NULO_V2]]
 
 
 def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> list[Recurso]:

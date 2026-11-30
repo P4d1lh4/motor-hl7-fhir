@@ -17,6 +17,7 @@ As duas podem discordar, por exemplo numa A03 sem PV1-45.
 - Um teste cobre a A03 sem PV1-45.
 - PV1-44 e PV1-45 vão para `period.start` e `period.end`, como no mapa do PV1.
 - **Encounter `finished` libera os leitos:** os itens de `Encounter.location` passam a `completed` ("o paciente esteve aqui"). O mapa do PV1 põe PV1-3 como `active` em qualquer evento; numa alta, isso faria o painel de leitos contar como ocupado o leito de quem já saiu. O mapeamento segue o guia (`active`); a troca acontece ao montar o Bundle (`com_leitos_liberados`).
+- **Dados da alta prevalecem sobre a admissão atrasada:** ver ADR 0003.
 
 Implementado em 2026-11-30: o worker usa o mesmo mapeador para A01 e A03 (`motor.worker.MAPEADORES`), com golden em `tests/golden/adt_a03/`.
 

@@ -31,7 +31,8 @@
         }
       ],
       "gender": "female",
-      "birthDate": "1980-01-01"
+      "birthDate": "1980-01-01",
+      "_birthDate": null
     }
   },
   {

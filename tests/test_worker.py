@@ -30,7 +30,9 @@ class FhirFalso:
 
     def __call__(self, requisicao: httpx.Request) -> httpx.Response:
         if requisicao.method == "GET":
-            entradas = [{"resource": self.encounter_atual}] if self.encounter_atual else []
+            # Responde por tipo: o worker busca o Patient e o Encounter atuais.
+            atual = self.encounter_atual if requisicao.url.path.endswith("/Encounter") else None
+            entradas = [{"resource": atual}] if atual else []
             return httpx.Response(200, json={"resourceType": "Bundle", "entry": entradas})
         self.bundles.append(json.loads(requisicao.content))
         if self.status_transacao != 200:

@@ -50,7 +50,7 @@ def test_encounter_existente_e_mesclado_e_gravado_com_if_match() -> None:
         "hospitalization": {"admitSource": {"text": "veio de outro evento"}},
     }
 
-    encontro = montar_bundle(resultado(), atual)["entry"][-1]
+    encontro = montar_bundle(resultado(), {"Encounter": atual})["entry"][-1]
 
     assert encontro["request"] == {"method": "PUT", "url": "Encounter/42", "ifMatch": 'W/"3"'}
     corpo = encontro["resource"]
