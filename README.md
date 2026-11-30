@@ -131,12 +131,13 @@ O script `scripts/carga.py` gera mensagens sintéticas (por paciente, ADT^A01, O
 
 | Medida (10 mil mensagens, 4 conexões, 2 workers) | Valor |
 |---|---|
-| Vazão (mensagens/s) | **ainda não medido** |
-| Atraso p50 | **ainda não medido** |
-| Atraso p95 | **ainda não medido** |
-| DLQ ao final | **ainda não medido** |
+| ACK (gravação na inbox) p50 / p95 | 7 ms / 68 ms |
+| Envio das 10 mil pelo MLLP | 65,4 s (10 000 AA) |
+| Vazão do worker até o HAPI | 15,5 mensagens/s (10 000 em 644,4 s) |
+| Atraso inbox → FHIR p50 / p95 | 231 s / 421 s |
+| DLQ ao final | 0 desta carga |
 
-> Números pendentes: a carga ainda não rodou contra o Docker local. Eles entram aqui só a partir da saída do comando acima, com a máquina e a data da medição.
+Medido em 2026-11-30 (lote 14C3DD), com o Compose no Docker Desktop do Windows 11, 12 CPUs e 7,7 GiB para o Docker. O atraso é quase todo fila: o listener aceita cerca de 150 mensagens por segundo, e o worker com o HAPI converte 15,5. A vazão limita; o ACK não.
 
 A qualquer momento, `/metricas?janela_segundos=300` dá a vazão e o atraso dos últimos 5 minutos (cálculo no [ADR 0010](docs/adr/0010-api-admin.md)).
 
