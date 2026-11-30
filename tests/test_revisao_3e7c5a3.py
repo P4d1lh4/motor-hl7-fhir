@@ -99,7 +99,10 @@ def test_linha_de_base_nao_registra_migracao_sem_os_objetos(legado: str) -> None
     with psycopg.connect(legado) as conexao:
         assert conexao.execute("SELECT count(*) FROM schema_migracoes").fetchone()[0] == 0
 
-    assert migrar.aplicar(legado, linha_de_base="002_reprocessamento") == ["003_ficha_de_posse"]
+    assert migrar.aplicar(legado, linha_de_base="002_reprocessamento") == [
+        "003_ficha_de_posse",
+        "004_indice_da_fila",
+    ]
 
 
 def test_prontidao_acusa_migracao_registrada_sem_objeto(legado: str) -> None:

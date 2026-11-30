@@ -7,7 +7,7 @@ import psycopg
 from conftest import rodar
 from psycopg_pool import AsyncConnectionPool
 
-from motor.fila import MAXIMO_DE_TENTATIVAS, Fila, espera_para
+from motor.fila import _PEGAR, MAXIMO_DE_TENTATIVAS, Fila, espera_para
 
 
 def inserir(url: str, control_id: str, paciente: str | None) -> int:
@@ -187,3 +187,20 @@ def test_confirmar_posse_exige_a_ficha_e_o_prazo(banco: str) -> None:
         return com_folga, sem_folga, vencida
 
     assert rodar(lambda: com_fila(banco, acao)) == (True, False, False)
+
+
+def test_pegar_usa_o_indice_das_pendentes(banco: str) -> None:
+    """Com muitas concluídas, a `pegar` não percorre o histórico (migração 004).
+
+    O plano é o do SQL real da fila, com o planejador nas opções padrão.
+    """
+    with psycopg.connect(banco, autocommit=True) as conexao:
+        conexao.execute(
+            "INSERT INTO inbox (sending_app, sending_fac, control_id, message_type, patient_key, raw, status)"
+            " SELECT 'APP', 'FAC', 'C' || n, 'ADT^A01', 'P' || (n % 500), 'x'::bytea,"
+            " CASE WHEN n > 20000 THEN 'pendente' ELSE 'concluida' END::inbox_status"
+            " FROM generate_series(1, 20050) AS n"
+        )
+        conexao.execute("ANALYZE inbox")
+        plano = conexao.execute("EXPLAIN " + _PEGAR, {"posse": timedelta(seconds=60)}).fetchall()
+    assert "inbox_pendente_id" in " ".join(linha[0] for linha in plano)

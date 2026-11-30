@@ -38,6 +38,19 @@ VERIFICACOES: tuple[tuple[str, str], ...] = (
             " WHERE table_name = 'inbox' AND column_name = 'posse')"
         ),
     ),
+    (
+        "004_indice_da_fila",
+        (
+            # Índice válido na inbox, em id, só das pendentes: um objeto qualquer com o mesmo
+            # nome (tabela, ou índice em outra tabela) não conta.
+            "SELECT EXISTS (SELECT 1 FROM pg_index x"
+            " JOIN pg_class i ON i.oid = x.indexrelid"
+            " WHERE i.relname = 'inbox_pendente_id' AND x.indrelid = to_regclass('inbox')"
+            " AND x.indisvalid AND x.indnatts = 1"
+            " AND pg_get_indexdef(x.indexrelid, 1, true) = 'id'"
+            " AND pg_get_expr(x.indpred, x.indrelid) = '(status = ''pendente''::inbox_status)')"
+        ),
+    ),
 )
 
 

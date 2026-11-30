@@ -46,11 +46,14 @@ class Hapi:
         # Sem no-cache, o HAPI repete por um tempo o resultado de uma busca igual feita antes,
         # mesmo vazio: o Encounter recém-criado "não existiria", e o worker trocaria o merge
         # com If-Match por um PUT que apaga o que outro evento gravou (ADR 0002).
+        # Sem no-store, o HAPI grava cada busca na tabela de cache dele; com uma busca por
+        # recurso mesclável, a limpeza dessa tabela travava o servidor por mais de um minuto
+        # na carga de 10 mil (ADR 0006).
         resposta = await self._enviar(
             "GET",
             tipo,
             params={"identifier": identificador.token()},
-            headers={"Cache-Control": "no-cache"},
+            headers={"Cache-Control": "no-cache, no-store"},
         )
         entradas = resposta.json().get("entry", [])
         if len(entradas) > 1:

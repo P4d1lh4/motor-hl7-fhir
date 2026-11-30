@@ -1,6 +1,6 @@
 """ADT → Patient, Location e Encounter (mapas PID, PV1, CX, XPN e PL do guia; docs/mapeamento.md)."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from urllib.parse import quote
 
@@ -11,6 +11,7 @@ from motor.mapeamento.autoridades import AUTORIDADES, identificador
 from motor.mapeamento.campos import (
     TIPO_FISICO,
     V2_0203,
+    Escapes,
     componente,
     data_fhir,
     instante_fhir,
@@ -38,7 +39,7 @@ def mapear_adt(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str,
     pv1 = segmento(msg, "PV1")
     # A08 → unknown na tabela 0003: vale a regra do mapa do PV1 (ADR 0004).
     codigo = status_pelo_pv1(pv1) if status["code"] == "unknown" else status["code"]
-    paciente = patient(segmento(msg, "PID"), cabecalho.remetente.instituicao, autoridades)
+    paciente = patient(segmento(msg, "PID"), cabecalho.remetente.instituicao, autoridades, Escapes.da_mensagem(msg))
     *locais, encontro = visita(pv1, cabecalho, paciente, codigo, autoridades)
     return Resultado((paciente, *locais, _com_evento(encontro, codigo_evento, cabecalho)))
 
@@ -119,7 +120,10 @@ def _identificador_cx(cx: list[str], tipo_padrao: str, instituicao: str, autorid
     }
 
 
-def patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> Recurso:
+def patient(
+    pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str], texto: Callable[[str], str]
+) -> Recurso:
+    """`texto` decodifica os escapes do v2 nos nomes (`Escapes.da_mensagem`)."""
     cxs = repeticoes(pid, 3)
     if not cxs:
         raise ErroDeMapeamento("PID-3 vazio")
@@ -130,7 +134,7 @@ def patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) 
     # tem. `""` = apagar: o campo vai como None, e o merge o remove (ADR 0002).
     if _e_nulo(pid, 5):
         corpo["name"] = None
-    elif nomes := [n for n in (nome_humano(x) for x in repeticoes(pid, 5)) if n]:
+    elif nomes := [n for n in (nome_humano(x, texto) for x in repeticoes(pid, 5)) if n]:
         corpo["name"] = nomes
 
     sexo = componente(next(iter(repeticoes(pid, 8)), []), 1)

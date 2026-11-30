@@ -29,3 +29,6 @@ A própria tabela `inbox` é a fila. Não usamos pg-boss, RabbitMQ nem Kafka.
 - Nenhuma transação fica aberta durante a chamada HTTP.
 - Mostra o mecanismo por baixo do pg-boss (usado no IA-Saúde).
 - Trocaria por um broker se a vazão medida no teste de carga passar do que um Postgres aguenta, ou se outros sistemas precisarem consumir os eventos.
+
+## Revisão de 2026-11-30: índice das pendentes
+A `pegar` ordena as pendentes por `id`, e o único índice com `id` na frente era a chave primária. Com 21 mil mensagens concluídas, cada chamada levava 38 ms percorrendo o histórico. A migração `004_indice_da_fila` cria `inbox_pendente_id`, um índice parcial em `id` só das pendentes, e a chamada cai para menos de 1 ms. O custo da `pegar` passa a depender do tamanho da fila, não do histórico. `tests/test_fila.py::test_pegar_usa_o_indice_das_pendentes` confere o plano.

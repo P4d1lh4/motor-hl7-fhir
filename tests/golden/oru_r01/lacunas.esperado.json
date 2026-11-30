@@ -1,0 +1,1028 @@
+[
+  {
+    "tipo": "Patient",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/mr",
+      "value": "PAC0002"
+    },
+    "urn": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a",
+    "corpo": {
+      "resourceType": "Patient",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/mr",
+          "value": "PAC0002",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                "code": "MR"
+              }
+            ]
+          }
+        }
+      ],
+      "name": [
+        {
+          "family": "OLIVEIRA & COSTA",
+          "given": [
+            "MARIA",
+            "CLARA"
+          ]
+        }
+      ],
+      "gender": "female",
+      "birthDate": "1975-03-12",
+      "_birthDate": null
+    }
+  },
+  {
+    "tipo": "Location",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+      "value": "HOSP_TESTE"
+    },
+    "urn": "urn:uuid:c98104e5-6146-5da7-9604-b71588c8f4db",
+    "corpo": {
+      "resourceType": "Location",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+          "value": "HOSP_TESTE"
+        }
+      ],
+      "name": "HOSP_TESTE",
+      "mode": "instance",
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "si"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "tipo": "Location",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+      "value": "HOSP_TESTE/UTI"
+    },
+    "urn": "urn:uuid:408e8820-5c96-5d91-a979-61580612ff6d",
+    "corpo": {
+      "resourceType": "Location",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+          "value": "HOSP_TESTE/UTI"
+        }
+      ],
+      "name": "UTI",
+      "mode": "instance",
+      "partOf": {
+        "reference": "urn:uuid:c98104e5-6146-5da7-9604-b71588c8f4db"
+      }
+    }
+  },
+  {
+    "tipo": "Location",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+      "value": "HOSP_TESTE/UTI/02"
+    },
+    "urn": "urn:uuid:c5742534-1ce7-5886-911c-8badf7b42c0a",
+    "corpo": {
+      "resourceType": "Location",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+          "value": "HOSP_TESTE/UTI/02"
+        }
+      ],
+      "name": "02",
+      "mode": "instance",
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro"
+          }
+        ]
+      },
+      "partOf": {
+        "reference": "urn:uuid:408e8820-5c96-5d91-a979-61580612ff6d"
+      }
+    }
+  },
+  {
+    "tipo": "Location",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+      "value": "HOSP_TESTE/UTI/02/B"
+    },
+    "urn": "urn:uuid:f2b7f45f-466b-5ed6-9b0a-140e50a48830",
+    "corpo": {
+      "resourceType": "Location",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+          "value": "HOSP_TESTE/UTI/02/B"
+        }
+      ],
+      "name": "B",
+      "mode": "instance",
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "bd"
+          }
+        ]
+      },
+      "partOf": {
+        "reference": "urn:uuid:c5742534-1ce7-5886-911c-8badf7b42c0a"
+      }
+    }
+  },
+  {
+    "tipo": "Encounter",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/vn",
+      "value": "ATD0002"
+    },
+    "urn": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7",
+    "corpo": {
+      "resourceType": "Encounter",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/vn",
+          "value": "ATD0002",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                "code": "VN"
+              }
+            ],
+            "text": "visit number"
+          }
+        }
+      ],
+      "status": "in-progress",
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "class": {
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+        "code": "IMP"
+      },
+      "period": {
+        "start": "2026-11-25T10:00:00-03:00"
+      },
+      "location": [
+        {
+          "location": {
+            "reference": "urn:uuid:f2b7f45f-466b-5ed6-9b0a-140e50a48830",
+            "identifier": {
+              "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+              "value": "HOSP_TESTE/UTI/02/B"
+            }
+          },
+          "status": "active"
+        }
+      ]
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/LN/2345-7/"
+    },
+    "urn": "urn:uuid:a3260e9a-a131-5d42-ae0b-7c86de96d6fd",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/LN/2345-7/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2345-7",
+            "display": "Glicose & jejum"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueQuantity": {
+        "value": 200,
+        "unit": "mg/dL",
+        "code": "mg/dL",
+        "system": "http://unitsofmeasure.org",
+        "comparator": ">"
+      },
+      "interpretation": [
+        {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+              "code": "H"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/LN/2093-3/"
+    },
+    "urn": "urn:uuid:87436e66-6b1b-551c-8c00-abd6e9a3ff6b",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/LN/2093-3/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2093-3",
+            "display": "Colesterol total"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueRange": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/originalText",
+            "valueString": "150 - 200"
+          }
+        ],
+        "low": {
+          "value": 150,
+          "unit": "mg/dL",
+          "code": "mg/dL",
+          "system": "http://unitsofmeasure.org"
+        },
+        "high": {
+          "value": 200,
+          "unit": "mg/dL",
+          "code": "mg/dL",
+          "system": "http://unitsofmeasure.org"
+        }
+      },
+      "interpretation": [
+        {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+              "code": "N"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/99LAB/TITULO/"
+    },
+    "urn": "urn:uuid:10c2dceb-7e0b-5e89-b600-752f4eaedb46",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/99LAB/TITULO/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+            "code": "TITULO",
+            "display": "Titulo de anticorpos"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueRatio": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/originalText",
+            "valueString": "1 : 128"
+          }
+        ],
+        "numerator": {
+          "value": 1
+        },
+        "denominator": {
+          "value": 128
+        }
+      }
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/99LAB/COMPARA/"
+    },
+    "urn": "urn:uuid:5d3b90a9-1feb-518f-b891-4b02f4c5bd1c",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/99LAB/COMPARA/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+            "code": "COMPARA",
+            "display": "Comparacao com o exame anterior"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueString": "<> 5"
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/99LAB/VETOR/"
+    },
+    "urn": "urn:uuid:70ef6593-1f5c-5979-9061-40e521848b63",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/99LAB/VETOR/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+            "code": "VETOR",
+            "display": "Vetor de leituras"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "component": [
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 1
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 1.2,
+            "unit": "mmol/L",
+            "code": "mmol/L",
+            "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 2
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 1.5,
+            "unit": "mmol/L",
+            "code": "mmol/L",
+            "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 3
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "dataAbsentReason": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                "code": "unknown"
+              }
+            ]
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 4
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 1.9,
+            "unit": "mmol/L",
+            "code": "mmol/L",
+            "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 1
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 2.0,
+            "unit": "mmol/L",
+            "code": "mmol/L",
+            "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 2
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 2.1,
+            "unit": "mmol/L",
+            "code": "mmol/L",
+            "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 3
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "dataAbsentReason": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                "code": "unknown"
+              }
+            ]
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 4
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "dataAbsentReason": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                "code": "unknown"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/LN/8665-2/"
+    },
+    "urn": "urn:uuid:4ead0624-b612-590c-bfca-5a9d87ec6fde",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/LN/8665-2/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8665-2",
+            "display": "Data da ultima menstruacao"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueDateTime": "2026-11-01"
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/L/COLETA/"
+    },
+    "urn": "urn:uuid:9cf67365-0397-53ea-a5f4-c964f1cea013",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/L/COLETA/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/L",
+            "code": "COLETA",
+            "display": "Hora da coleta"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueDateTime": "2026-11-26T06:30:00-03:00"
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/LN/600-7/"
+    },
+    "urn": "urn:uuid:153ac503-cd95-5316-9690-fe0c86fe7abc",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/LN/600-7/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "600-7",
+            "display": "Hemocultura"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "component": [
+        {
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "600-7",
+                "display": "Hemocultura"
+              }
+            ]
+          },
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "3092008",
+                "display": "Staphylococcus aureus"
+              }
+            ]
+          }
+        },
+        {
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "600-7",
+                "display": "Hemocultura"
+              }
+            ]
+          },
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "112283007",
+                "display": "Escherichia coli"
+              }
+            ]
+          }
+        }
+      ],
+      "interpretation": [
+        {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+              "code": "A"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/99LAB/JEJUM/"
+    },
+    "urn": "urn:uuid:55b99f0c-3541-5e60-87c8-25dc7d5b5c2f",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/99LAB/JEJUM/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+            "code": "JEJUM",
+            "display": "Paciente em jejum"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/v2-0136",
+            "code": "Y",
+            "display": "Sim"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "tipo": "Observation",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+      "value": "EXA0002/99LAB/HIPOTESE/"
+    },
+    "urn": "urn:uuid:a99d73f1-5c7c-5da2-8d4d-2a32b863d366",
+    "corpo": {
+      "resourceType": "Observation",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/observation",
+          "value": "EXA0002/99LAB/HIPOTESE/"
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+            "code": "HIPOTESE",
+            "display": "Hipotese diagnostica"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://hl7.org/fhir/sid/icd-10",
+            "code": "E11.9",
+            "display": "Diabetes mellitus nao-insulino-dependente"
+          },
+          {
+            "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/L",
+            "code": "DM2",
+            "display": "Diabetes | tipo 2"
+          }
+        ],
+        "text": "Diabetes tipo 2 & sem complicacoes"
+      }
+    }
+  },
+  {
+    "tipo": "DiagnosticReport",
+    "identificador": {
+      "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/fill",
+      "value": "EXA0002"
+    },
+    "urn": "urn:uuid:fd3e0ecf-b8ce-56ee-b047-4487db59d19f",
+    "corpo": {
+      "resourceType": "DiagnosticReport",
+      "identifier": [
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/fill",
+          "value": "EXA0002",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                "code": "FILL"
+              }
+            ]
+          }
+        },
+        {
+          "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/plac",
+          "value": "PED0002",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                "code": "PLAC"
+              }
+            ]
+          }
+        }
+      ],
+      "status": "final",
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "24331-1",
+            "display": "Painel lipidico & glicemia"
+          }
+        ]
+      },
+      "subject": {
+        "reference": "urn:uuid:f105bcc7-9ef7-5802-98af-cadbbacc146a"
+      },
+      "encounter": {
+        "reference": "urn:uuid:aa9cea6a-f132-5a68-b00a-a5d54a93efb7"
+      },
+      "effectiveDateTime": "2026-11-26T06:30:00-03:00",
+      "issued": "2026-11-26T08:55:00-03:00",
+      "result": [
+        {
+          "reference": "urn:uuid:a3260e9a-a131-5d42-ae0b-7c86de96d6fd"
+        },
+        {
+          "reference": "urn:uuid:87436e66-6b1b-551c-8c00-abd6e9a3ff6b"
+        },
+        {
+          "reference": "urn:uuid:10c2dceb-7e0b-5e89-b600-752f4eaedb46"
+        },
+        {
+          "reference": "urn:uuid:5d3b90a9-1feb-518f-b891-4b02f4c5bd1c"
+        },
+        {
+          "reference": "urn:uuid:70ef6593-1f5c-5979-9061-40e521848b63"
+        },
+        {
+          "reference": "urn:uuid:4ead0624-b612-590c-bfca-5a9d87ec6fde"
+        },
+        {
+          "reference": "urn:uuid:9cf67365-0397-53ea-a5f4-c964f1cea013"
+        },
+        {
+          "reference": "urn:uuid:153ac503-cd95-5316-9690-fe0c86fe7abc"
+        },
+        {
+          "reference": "urn:uuid:55b99f0c-3541-5e60-87c8-25dc7d5b5c2f"
+        },
+        {
+          "reference": "urn:uuid:a99d73f1-5c7c-5da2-8d4d-2a32b863d366"
+        }
+      ]
+    }
+  }
+]

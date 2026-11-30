@@ -114,11 +114,12 @@ def test_valor_codificado_vira_codeable_concept() -> None:
     obx = "OBX|1|CWE|600-7^Hemocultura^LN||POS^Positivo^99LAB||||||F"
     valor = mapear(oru(PID, PV1, OBR, obx))["Observation"][0].corpo["valueCodeableConcept"]
 
-    assert valor == {"coding": [{"code": "POS", "display": "Positivo"}]}
+    assert valor == {"coding": [{"system": "http://hospital-sintetico.example/hosp/fhir/sid/codesystem/99LAB",
+                                 "code": "POS", "display": "Positivo"}]}
 
 
 def test_unidade_de_sistema_desconhecido_fica_so_no_unit() -> None:
-    obx = "OBX|1|NM|718-7^Hemoglobina^LN||13|g/dL^g/dL^99LAB|||||F"
+    obx = "OBX|1|NM|718-7^Hemoglobina^LN||13|g/dL^g/dL^XYZ|||||F"
     quantidade = mapear(oru(PID, PV1, OBR, obx))["Observation"][0].corpo["valueQuantity"]
 
     assert quantidade == {"value": 13, "unit": "g/dL"}
@@ -155,8 +156,9 @@ def test_encounter_do_oru_segue_o_mapa_do_pv1() -> None:
         (PID, PV1, "OBR|1|PED1|EXA1|58410-2^Hemograma^LN" + "|" * 21 + "A", OBX_NM),  # 0123 sem par
         (PID, PV1, OBR, "OBX|1|NM|718-7^Hemoglobina^LN||13.5||||||R"),  # 0085 sem par
         (PID, PV1, OBR, "OBX|1|NM|718-7^Hemoglobina^LN||treze||||||F"),  # NM que não é número
-        (PID, PV1, OBR, "OBX|1|SN|718-7^Hemoglobina^LN||>^10||||||F"),  # SN ainda sem mapa
-        (PID, PV1, OBR, "OBX|1|ST|X^Y^99LAB||a~b||||||F"),  # OBX-5 repetido (component)
+        (PID, PV1, OBR, "OBX|1|ED|11502-2^Laudo^LN||^AP^PDF^Base64^JVBE||||||F"),  # ED ainda sem mapa
+        (PID, PV1, OBR, "OBX|1|DT|8665-2^DUM^LN||2026133||||||F"),  # DT que não é data
+        (PID, PV1, OBR, "OBX|1|NA|X^Y^99LAB||1^dois||||||F"),  # NA com valor que não é número
         (PID, PV1, OBX_NM, OBR),  # OBX antes do OBR
         (PID, PV1, OBR, "SPM|1", OBX_NM),  # OBX de amostra
         (PID, PV1, OBR, OBX_NM, "PID|1||PAC2^^^HOSP^MR", OBR, OBX_NM),  # dois pacientes

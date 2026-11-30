@@ -114,7 +114,9 @@ def test_marcacao_nao_muda_os_recursos() -> None:
 
     assert com_ucum.vocabulario != local.vocabulario
     quantidade = local.recursos[-2].corpo["valueQuantity"]
-    assert quantidade == {"value": 13.5, "unit": "g/dl"}
+    # Unidade de sistema local (tabela 0396: L) ganha o system local, não o do UCUM (ADR 0011).
+    assert quantidade == {"value": 13.5, "unit": "g/dl", "code": "g/dl",
+                          "system": "http://hospital-sintetico.example/hosp/fhir/sid/codesystem/L"}
 
 
 def test_adt_sai_com_vocabulario_vazio() -> None:
@@ -128,8 +130,8 @@ def test_script_imprime_a_taxa_dos_goldens(capsys: pytest.CaptureFixture[str]) -
     script.main([str(GOLDEN)])
 
     saida = capsys.readouterr().out
-    assert "OBX-3 fora do LOINC: 1/2 (50.0%)" in saida
-    assert "OBX-6 fora do UCUM: 0/1 (0.0%)" in saida
+    assert "OBX-3 fora do LOINC: 7/12 (58.3%)" in saida  # basico: 1/2; lacunas (H8): 6/10
+    assert "OBX-6 fora do UCUM: 0/4 (0.0%)" in saida
     assert "ASPECTO" not in saida and "99LAB" not in saida
 
 

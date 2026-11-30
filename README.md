@@ -131,13 +131,17 @@ O script `scripts/carga.py` gera mensagens sintéticas (por paciente, ADT^A01, O
 
 | Medida (10 mil mensagens, 4 conexões, 2 workers) | Valor |
 |---|---|
-| ACK (gravação na inbox) p50 / p95 | 7 ms / 68 ms |
-| Envio das 10 mil pelo MLLP | 65,4 s (10 000 AA) |
-| Vazão do worker até o HAPI | 15,5 mensagens/s (10 000 em 644,4 s) |
-| Atraso inbox → FHIR p50 / p95 | 231 s / 421 s |
+| ACK (gravação na inbox) p50 / p95 | 12 ms / 367 ms |
+| Envio das 10 mil pelo MLLP | 134,5 s (10 000 AA) |
+| Vazão do worker até o HAPI | 20,7 mensagens/s (10 000 em 483,8 s) |
+| Atraso inbox → FHIR p50 / p95 | 214 s / 385 s |
 | DLQ ao final | 0 desta carga |
 
-Medido em 2026-11-30 (lote 14C3DD, commit f913544, antes de o ORU passar a ler a versão atual de cada resultado: [ADR 0011](docs/adr/0011-oru-r01.md)), com o Compose no Docker Desktop do Windows 11, 12 CPUs e 7,7 GiB para o Docker. O atraso é quase todo fila: o listener aceita cerca de 150 mensagens por segundo, e o worker com o HAPI converte 15,5. A vazão limita; o ACK não.
+Medido em 2026-11-30 (lote 9ADFD8, commit c53afc0), com o Compose no Docker Desktop do Windows 11, 12 CPUs e 7,7 GiB para o Docker, e cerca de 30 mil mensagens já no histórico da inbox. O atraso é quase todo fila: o listener aceita cerca de 75 mensagens por segundo, e o worker com o HAPI converte 20,7. A vazão limita; o ACK não.
+
+Duas correções vieram desta medição ([ADR 0001](docs/adr/0001-fila-postgres-skip-locked.md) e [ADR 0006](docs/adr/0006-bundle-de-transacao.md)). Sem elas, a vazão caía para menos de 1 mensagem por segundo:
+- O HAPI gravava cada busca do worker no cache dele e parava na limpeza; as buscas agora vão com `no-store`.
+- A fila percorria todo o histórico a cada mensagem; a migração 004 criou um índice das pendentes.
 
 A qualquer momento, `/metricas?janela_segundos=300` dá a vazão e o atraso dos últimos 5 minutos (cálculo no [ADR 0010](docs/adr/0010-api-admin.md)).
 
