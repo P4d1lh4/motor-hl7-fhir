@@ -237,3 +237,60 @@ def test_metricas(banco: str) -> None:
 
     assert (dados["pendentes"], dados["concluidas"], dados["dlq"]) == (1, 1, 2)
     assert dados["pendente_mais_antiga"] is not None
+
+
+def concluida_com_atraso(url: str, control_id: str, atraso_ms: int, concluida_ha_s: int = 1) -> None:
+    """Mensagem concluída há `concluida_ha_s` segundos, gravada `atraso_ms` antes disso."""
+    id_ = inserir(url, control_id, "concluida")
+    with psycopg.connect(url) as conexao:
+        conexao.execute(
+            "UPDATE inbox SET updated_at = now() - make_interval(secs => %(ha)s::float8),"
+            " received_at = now() - make_interval(secs => %(ha)s::float8 + %(atraso)s::float8 / 1000)"
+            " WHERE id = %(id)s",
+            {"ha": concluida_ha_s, "atraso": atraso_ms, "id": id_},
+        )
+
+
+def test_metricas_de_vazao_e_atraso_olham_so_a_janela(banco: str) -> None:
+    for n, atraso in enumerate([100, 200, 300, 400]):
+        concluida_com_atraso(banco, f"M{n}", atraso)
+    concluida_com_atraso(banco, "VELHA", 99_000, concluida_ha_s=2 * 60 * 60)
+    inserir(banco, "P1", "pendente")
+    inserir(banco, "D1", "dlq")
+
+    dados = chamar(banco, lambda c: c.get("/metricas", headers=AUTH)).json()["dados"]
+
+    assert dados["janela_segundos"] == 60
+    assert (dados["concluidas"], dados["concluidas_na_janela"], dados["dlq"]) == (5, 4, 1)
+    assert dados["vazao_por_segundo"] == pytest.approx(4 / 60)
+    # percentile_cont interpola: p95 de [100, 200, 300, 400] fica em 300 + 0,85 × 100.
+    assert dados["atraso_p50_ms"] == pytest.approx(250, abs=1)
+    assert dados["atraso_p95_ms"] == pytest.approx(385, abs=1)
+
+
+def test_metricas_com_janela_maior_incluem_as_antigas(banco: str) -> None:
+    concluida_com_atraso(banco, "M1", 100)
+    concluida_com_atraso(banco, "VELHA", 900, concluida_ha_s=2 * 60 * 60)
+
+    dados = chamar(
+        banco, lambda c: c.get("/metricas", params={"janela_segundos": 3 * 60 * 60}, headers=AUTH)
+    ).json()["dados"]
+
+    assert dados["concluidas_na_janela"] == 2
+    assert dados["atraso_p50_ms"] == pytest.approx(500, abs=1)
+
+
+def test_metricas_sem_concluidas_na_janela(banco: str) -> None:
+    inserir(banco, "P1", "pendente")
+
+    dados = chamar(banco, lambda c: c.get("/metricas", headers=AUTH)).json()["dados"]
+
+    assert (dados["concluidas_na_janela"], dados["vazao_por_segundo"]) == (0, 0)
+    assert (dados["atraso_p50_ms"], dados["atraso_p95_ms"]) == (None, None)
+
+
+@pytest.mark.parametrize("janela", [0, -1, 24 * 60 * 60 + 1])
+def test_metricas_janela_fora_do_intervalo(banco: str, janela: int) -> None:
+    resposta = chamar(banco, lambda c: c.get("/metricas", params={"janela_segundos": janela}, headers=AUTH))
+
+    assert resposta.status_code == 422

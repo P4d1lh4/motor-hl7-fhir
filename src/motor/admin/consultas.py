@@ -13,6 +13,7 @@ from psycopg_pool import AsyncConnectionPool
 from motor.migrar import VERIFICACOES, descrever_problema
 
 MAXIMO_POR_LOTE = 1000
+JANELA_PADRAO_SEGUNDOS = 60
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,13 @@ class Metricas:
     concluidas: int
     dlq: int
     pendente_mais_antiga: datetime | None
+    # Vazão e atraso olham só as concluídas nos últimos `janela_segundos`.
+    janela_segundos: int
+    concluidas_na_janela: int
+    vazao_por_segundo: float
+    # Atraso: da gravação na inbox (o ACK sai logo depois) até a conclusão no FHIR, em ms.
+    atraso_p50_ms: float | None
+    atraso_p95_ms: float | None
 
 
 _LISTAR = """
@@ -96,11 +104,20 @@ WHERE inbox.id = alvo.id
 RETURNING inbox.id
 """
 
-_METRICAS = """
+# Sem coluna própria de conclusão: numa mensagem concluída, updated_at é a hora em que o worker
+# a concluiu (fila.concluir é a última escrita; o reprocessamento só mexe na DLQ). O atraso de
+# uma mensagem que passou pela DLQ inclui o tempo que ela ficou lá.
+_NA_JANELA = "status = 'concluida' AND updated_at > now() - make_interval(secs => %(janela)s::float8)"
+_ATRASO_MS = "(extract(epoch FROM updated_at - received_at) * 1000)::float8"
+
+_METRICAS = f"""
 SELECT count(*) FILTER (WHERE status = 'pendente'),
        count(*) FILTER (WHERE status = 'concluida'),
        count(*) FILTER (WHERE status = 'dlq'),
-       min(received_at) FILTER (WHERE status = 'pendente')
+       min(received_at) FILTER (WHERE status = 'pendente'),
+       count(*) FILTER (WHERE {_NA_JANELA}),
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY {_ATRASO_MS}) FILTER (WHERE {_NA_JANELA}),
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY {_ATRASO_MS}) FILTER (WHERE {_NA_JANELA})
 FROM inbox
 """
 
@@ -142,10 +159,23 @@ class Consultas:
             cursor = await conexao.execute(_REPROCESSAR, parametros)
             return sorted(linha[0] for linha in await cursor.fetchall())
 
-    async def metricas(self) -> Metricas:
+    async def metricas(self, janela_segundos: int = JANELA_PADRAO_SEGUNDOS) -> Metricas:
+        if janela_segundos < 1:
+            raise ValueError("a janela precisa de pelo menos 1 segundo")
         async with self._pool.connection() as conexao:
-            linha = await (await conexao.execute(_METRICAS)).fetchone()
-            return Metricas(pendentes=linha[0], concluidas=linha[1], dlq=linha[2], pendente_mais_antiga=linha[3])
+            linha = await (await conexao.execute(_METRICAS, {"janela": janela_segundos})).fetchone()
+        pendentes, concluidas, dlq, mais_antiga, na_janela, p50, p95 = linha
+        return Metricas(
+            pendentes=pendentes,
+            concluidas=concluidas,
+            dlq=dlq,
+            pendente_mais_antiga=mais_antiga,
+            janela_segundos=janela_segundos,
+            concluidas_na_janela=na_janela,
+            vazao_por_segundo=na_janela / janela_segundos,
+            atraso_p50_ms=None if p50 is None else float(p50),
+            atraso_p95_ms=None if p95 is None else float(p95),
+        )
 
     async def versao_do_esquema(self) -> str | None:
         # Duas consultas: o Postgres analisa a subconsulta antes do CASE e falharia com a tabela ausente.

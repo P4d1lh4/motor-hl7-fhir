@@ -102,6 +102,25 @@ O script `scripts/vocabulario.py` roda o mapeamento sobre arquivos `.hl7` (ou pa
 
 O worker também registra, no log de cada mensagem convertida, as contagens `codigos_fora_loinc` e `unidades_fora_ucum` (só os números).
 
+### Teste de carga
+
+O script `scripts/carga.py` gera mensagens sintéticas (por paciente, ADT^A01, ORU^R01 e ADT^A03, com MSH-10 únicos), envia por MLLP em algumas conexões em paralelo, espera a fila esvaziar consultando `/metricas` e imprime a vazão, o atraso p50 e p95 (da gravação na inbox até a conclusão no FHIR) e o tamanho da DLQ. O token da API admin vem do `.env` e não aparece na saída. Com a pilha do Compose no ar:
+
+```powershell
+.venv\Scripts\python scripts\carga.py --mensagens 10000 --conexoes 4
+```
+
+| Medida (10 mil mensagens, 4 conexões, 2 workers) | Valor |
+|---|---|
+| Vazão (mensagens/s) | **ainda não medido** |
+| Atraso p50 | **ainda não medido** |
+| Atraso p95 | **ainda não medido** |
+| DLQ ao final | **ainda não medido** |
+
+> Números pendentes: a carga ainda não rodou contra o Docker local. Eles entram aqui só a partir da saída do comando acima, com a máquina e a data da medição.
+
+A qualquer momento, `/metricas?janela_segundos=300` dá a vazão e o atraso dos últimos 5 minutos (cálculo no [ADR 0010](docs/adr/0010-api-admin.md)).
+
 ### Testes
 
 ```powershell
@@ -137,7 +156,8 @@ src/motor/
   admin/         API admin da DLQ (FastAPI)
   migracoes/     SQL do esquema, aplicado por migrar.py
   log.py         log só com campos permitidos
-scripts/         enviar.py: manda um .hl7 por MLLP; vocabulario.py: taxa de LOINC e UCUM não mapeados
+scripts/         enviar.py: manda um .hl7 por MLLP; vocabulario.py: taxa de LOINC e UCUM não mapeados;
+                 carga.py: teste de carga (vazão, atraso e DLQ)
 tests/           testes unitários e de integração
   golden/        mensagem v2 de entrada + Bundle esperado, por tipo
 docs/
@@ -145,7 +165,7 @@ docs/
   mapeamento.md  campos, ConceptMaps e desvios do guia
 ```
 
-Planejado para a versão completa: gerador de mensagens a partir do Synthea, teste de carga e painel de leitos em Next.js.
+Planejado para a versão completa: gerador de mensagens a partir do Synthea e painel de leitos em Next.js.
 
 ## Dados
 

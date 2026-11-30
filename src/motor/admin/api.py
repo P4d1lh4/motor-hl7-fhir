@@ -19,12 +19,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
-from motor.admin.consultas import MAXIMO_POR_LOTE, Consultas
+from motor.admin.consultas import JANELA_PADRAO_SEGUNDOS, MAXIMO_POR_LOTE, Consultas
 from motor.mllp.cabecalho import TIPOS_ACEITOS
 
 TAMANHO_MINIMO_DO_TOKEN = 32
 LIMITE_PADRAO = 50
 LIMITE_MAXIMO = 200
+JANELA_MAXIMA_SEGUNDOS = 24 * 60 * 60
 
 log = logging.getLogger("motor.admin")
 _portador = HTTPBearer(auto_error=False)
@@ -177,7 +178,11 @@ def criar_app(token: str, url_banco: str | None = None, pool: AsyncConnectionPoo
         return envelope({"reprocessadas": voltaram}, meta)
 
     @app.get("/metricas")
-    async def metricas(_: Protegido, banco: Banco) -> dict:
-        return envelope(asdict(await banco.metricas()))
+    async def metricas(
+        _: Protegido,
+        banco: Banco,
+        janela_segundos: Annotated[int, Query(ge=1, le=JANELA_MAXIMA_SEGUNDOS)] = JANELA_PADRAO_SEGUNDOS,
+    ) -> dict:
+        return envelope(asdict(await banco.metricas(janela_segundos)))
 
     return app
