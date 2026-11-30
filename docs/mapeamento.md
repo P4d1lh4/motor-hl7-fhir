@@ -76,10 +76,10 @@ ConceptMaps: tabela 0085 → Observation.status (https://hl7.org/fhir/uv/v2mappi
 |---|---|---|---|
 | OBR-3 + OBX-3 + OBX-4 | identifier (chave do PUT condicional) | `<OBR-3.1>/<OBX-3.3>/<OBX-3.1>/<OBX-4>`, cada valor escapado; system `<autoridade do OBR-3>/observation`; OBX repetido no mesmo OBR → DLQ | 🔀 ADR 0002 e 0011 |
 | OBX-2 | (tipo de value[x]) | NM → valueQuantity, ST/TX/FT → valueString, CWE/CE → valueCodeableConcept; outros tipos (SN, NA, DT, TS...) → DLQ | ✅ / 🔀 ADR 0011 |
-| OBX-3 | code | CWE → CodeableConcept; obrigatório | ✅ |
+| OBX-3 | code | CWE → CodeableConcept; obrigatório. Código fora do LOINC é marcado no `Resultado.vocabulario`, sem mudar o recurso | ✅ / 🔀 ADR 0013 |
 | OBX-4 | (só na chave) | o guia indica uma extensão de subidentificador ainda não definida | 🔀 ADR 0011 |
 | OBX-5 | value[x] | uma repetição; mais de uma (Observation.component) → DLQ | ✅ / 🔀 ADR 0011 |
-| OBX-6 | valueQuantity.unit, .code, .system | CWE → Quantity: CWE.2 (ou CWE.1) → unit; CWE.1 → code e CWE.3 → system quando o sistema tem URI conhecido | ✅ / 🔀 ADR 0011 |
+| OBX-6 | valueQuantity.unit, .code, .system | CWE → Quantity: CWE.2 (ou CWE.1) → unit; CWE.1 → code e CWE.3 → system quando o sistema tem URI conhecido. Unidade fora do UCUM é marcada no `Resultado.vocabulario` | ✅ / 🔀 ADR 0011 e 0013 |
 | OBX-7 | referenceRange.text | | ✅ |
 | OBX-8 | interpretation (todas as repetições) | tabela 0078: código igual em V3 ObservationInterpretation; sem correspondência (AC, HM, OBX, QCF, TOX) fica no sistema v2-0078 | ✅ / 🔀 ADR 0011 |
 | OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error; vazio ou sem correspondência (B, I, N, O, R, S, V, U) → DLQ | ✅ / 🔀 ADR 0011 |

@@ -49,6 +49,7 @@ A DLQ não é outra tabela: é um status da própria inbox ([ADR 0001](docs/adr/
 - [0010](docs/adr/0010-api-admin.md) API admin da DLQ. Lista, mostra o histórico de falhas e reprocessa com motivo registrado, atrás de token Bearer.
 - [0011](docs/adr/0011-oru-r01.md) ORU^R01. Chave da Observation pelo caminho OBR/OBX e system do OBR-2/OBR-3 pela autoridade, onde o guia não dá regra para PUT condicional.
 - [0012](docs/adr/0012-eventos-adt-fora-de-ordem.md) A02, A08, A11 e A13. O Encounter guarda o último evento aplicado, o merge mantém o histórico de leitos, só o A13 reabre uma alta e só uma A01 tira do cancelado.
+- [0013](docs/adr/0013-vocabulario-loinc-ucum.md) LOINC e UCUM sem rede. OBX-3 conta como LOINC pelo sistema `LN` declarado e o dígito verificador; OBX-6 conta como UCUM pelo sistema `UCUM` declarado e a sintaxe. A taxa de não mapeados sai de `scripts/vocabulario.py`.
 
 ## Como rodar
 
@@ -90,6 +91,17 @@ curl.exe -H "Authorization: Bearer $token" http://localhost:8090/metricas
 curl.exe -H "Authorization: Bearer $token" http://localhost:8090/dlq
 ```
 
+### Taxa de códigos fora do LOINC e do UCUM
+
+O script `scripts/vocabulario.py` roda o mapeamento sobre arquivos `.hl7` (ou pastas) e imprime quantos OBX-3 não vêm em LOINC e quantas unidades OBX-6 não são UCUM, sem rede nem banco. Critério e limitações no [ADR 0013](docs/adr/0013-vocabulario-loinc-ucum.md). Sem argumento, mede os goldens:
+
+```powershell
+.venv\Scripts\python scripts\vocabulario.py
+.venv\Scripts\python scripts\vocabulario.py C:\caminho\das\mensagens
+```
+
+O worker também registra, no log de cada mensagem convertida, as contagens `codigos_fora_loinc` e `unidades_fora_ucum` (só os números).
+
 ### Testes
 
 ```powershell
@@ -125,7 +137,7 @@ src/motor/
   admin/         API admin da DLQ (FastAPI)
   migracoes/     SQL do esquema, aplicado por migrar.py
   log.py         log só com campos permitidos
-scripts/         enviar.py: manda um .hl7 por MLLP
+scripts/         enviar.py: manda um .hl7 por MLLP; vocabulario.py: taxa de LOINC e UCUM não mapeados
 tests/           testes unitários e de integração
   golden/        mensagem v2 de entrada + Bundle esperado, por tipo
 docs/

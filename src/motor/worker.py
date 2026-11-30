@@ -66,7 +66,7 @@ class Worker:
         dados_log = {"control_id": item.control_id, "tipo": item.tipo}
         try:
             async with asyncio.timeout(LIMITE_DA_OPERACAO.total_seconds()):
-                await self._converter(item)
+                resultado = await self._converter(item)
         except PosseVencida:
             log.warning("posse vencida antes de enviar", extra={**dados_log, "status": "posse-perdida"})
             return
@@ -77,11 +77,17 @@ class Worker:
             await self._falhar(item, erro, permanente=False, dados_log=dados_log)
             return
         if await self._fila.concluir(item):
-            log.info("mensagem convertida", extra={**dados_log, "status": "concluida"})
+            # Só as contagens de vocabulário não mapeado (ADR 0013), nunca o código ou a unidade.
+            vocabulario = resultado.vocabulario
+            contagens = {
+                "codigos_fora_loinc": vocabulario.codigos_fora_loinc,
+                "unidades_fora_ucum": vocabulario.unidades_fora_ucum,
+            }
+            log.info("mensagem convertida", extra={**dados_log, **contagens, "status": "concluida"})
         else:
             log.warning("posse vencida antes de concluir", extra={**dados_log, "status": "posse-perdida"})
 
-    async def _converter(self, item: Item) -> None:
+    async def _converter(self, item: Item) -> Resultado:
         cabecalho, msg = ler_mensagem(item.crua)
         mapear = self._mapeadores.get(cabecalho.tipo)
         if mapear is None:
@@ -101,6 +107,7 @@ class Worker:
         if not await self._fila.confirmar_posse(item, MARGEM_PARA_ENVIAR):
             raise PosseVencida
         await self._hapi.transacao(bundle)
+        return resultado
 
     async def _falhar(self, item: Item, erro: Exception, permanente: bool, dados_log: dict) -> None:
         # O texto do erro vai só para o banco: pode citar valores da mensagem. O log leva o tipo.

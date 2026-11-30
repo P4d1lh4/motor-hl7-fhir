@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
+from motor.mapeamento.vocabulario import Vocabulario
+
 # Espaço de nomes fixo para os urn:uuid. Mudar este valor muda todos os fullUrl gerados.
 _ESPACO_URN = uuid.UUID("5b0f4f0e-7c1a-4f63-9a52-3a8f2d1c9e47")
 
@@ -50,9 +52,11 @@ class Recurso:
 
 @dataclass(frozen=True)
 class Resultado:
-    """Recursos de uma mensagem, na ordem em que entram no Bundle."""
+    """Recursos de uma mensagem, na ordem em que entram no Bundle, e os códigos e unidades do
+    OBX fora do LOINC e do UCUM (ADR 0013). Mensagem sem OBX: vocabulário vazio."""
 
     recursos: tuple[Recurso, ...]
+    vocabulario: Vocabulario = field(default_factory=Vocabulario)
 
 
 def _escapar_token(texto: str) -> str:

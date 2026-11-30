@@ -15,6 +15,7 @@ from motor.mapeamento import ErroDeMapeamento, Identificador, Recurso, Resultado
 from motor.mapeamento.adt import patient, segmento, status_pelo_pv1, traduzir, visita
 from motor.mapeamento.autoridades import AUTORIDADES, identificador
 from motor.mapeamento.campos import V2_0203, componente, data_fhir, instante_fhir, repeticoes
+from motor.mapeamento.vocabulario import Vocabulario, verificar_obx
 from motor.mllp.cabecalho import Cabecalho
 from motor.vocab import Tabela
 
@@ -41,7 +42,10 @@ def mapear_oru(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str,
     encontro = da_visita[-1] if da_visita else None
 
     recursos: list[Recurso] = [paciente, *da_visita]
+    vocabulario = Vocabulario()
     for obr, obxs in _pedidos(msg):
+        for obx in obxs:
+            vocabulario += _vocabulario(obx)
         observacoes = [_observation(obr, obx, instituicao, paciente, encontro, autoridades) for obx in obxs]
         chaves = [o.identificador for o in observacoes]
         if len(set(chaves)) != len(chaves):
@@ -50,7 +54,7 @@ def mapear_oru(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str,
         recursos.extend((*observacoes, relatorio))
     if len(recursos) == 1 + len(da_visita):
         raise ErroDeMapeamento("segmento OBR ausente")
-    return Resultado(tuple(recursos))
+    return Resultado(tuple(recursos), vocabulario)
 
 
 def _segmentos(msg: hl7.Message, nome: str) -> list[hl7.Segment]:
@@ -76,6 +80,11 @@ def _pedidos(msg: hl7.Message) -> list[tuple[hl7.Segment, list[hl7.Segment]]]:
                 raise ErroDeMapeamento("OBX de amostra (SPM) ainda sem mapeamento")
             pedidos[-1][1].append(seg)
     return pedidos
+
+
+def _vocabulario(obx: hl7.Segment) -> Vocabulario:
+    """OBX-3 fora do LOINC e OBX-6 fora do UCUM (ADR 0013). Só marca: o mapeamento não muda."""
+    return verificar_obx(componente(_primeira(obx, 1), 1), _primeira(obx, 3), _primeira(obx, 6))
 
 
 def _primeira(seg: hl7.Segment, campo: int) -> list[str]:
