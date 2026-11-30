@@ -117,8 +117,8 @@ Para rodar localmente (pede Java 17 e o jar baixado fora do repositório, com o 
 
 ```powershell
 .venv\Scripts\python scripts\gerar_bundles.py
-java -jar C:\caminhoalidator_cli.jar buildundles-fhir\*.json -version 4.0.1 -extension http://hospital-sintetico.example -display-issues-are-warnings -output buildalidacao-fhir.json
-.venv\Scripts\python scripts\conferir_validacao.py buildalidacao-fhir.json
+java -jar C:\caminho\validator_cli.jar build\bundles-fhir\*.json -version 4.0.1 -extension http://hospital-sintetico.example -display-issues-are-warnings -output build\validacao-fhir.json
+.venv\Scripts\python scripts\conferir_validacao.py build\validacao-fhir.json
 ```
 
 ### Teste de carga
