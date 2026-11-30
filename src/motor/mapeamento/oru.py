@@ -205,7 +205,7 @@ def _observation(
     if efetivo := _instante(obx, "OBX", 14):
         corpo["effectiveDateTime"] = efetivo
     tipo = componente(_primeira(obx, 2), 1)
-    corpo.update(valor_obx(tipo, repeticoes(obx, 5), _primeira(obx, 6), corpo["code"], cod))
+    corpo.update(valor_obx(tipo, repeticoes(obx, 5, vazias=True), _primeira(obx, 6), corpo["code"], cod))
     if interpretacoes := [_interpretacao(componente(c, 1)) for c in repeticoes(obx, 8) if componente(c, 1)]:
         corpo["interpretation"] = interpretacoes
     if faixa := cod.texto(componente(_primeira(obx, 7), 1)):

@@ -426,6 +426,21 @@
       "effectiveDateTime": "2026-11-26T06:30:00-03:00",
       "component": [
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 1
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -443,6 +458,21 @@
           }
         },
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 2
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -460,6 +490,21 @@
           }
         },
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 3
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -479,6 +524,21 @@
           }
         },
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 1
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 4
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -496,6 +556,21 @@
           }
         },
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 1
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -513,6 +588,21 @@
           }
         },
         {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 2
+                }
+              ]
+            }
+          ],
           "code": {
             "coding": [
               {
@@ -527,6 +617,74 @@
             "unit": "mmol/L",
             "code": "mmol/L",
             "system": "http://unitsofmeasure.org"
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 3
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "dataAbsentReason": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                "code": "unknown"
+              }
+            ]
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na",
+              "extension": [
+                {
+                  "url": "repeticao",
+                  "valuePositiveInt": 2
+                },
+                {
+                  "url": "posicao",
+                  "valuePositiveInt": 4
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/codesystem/99LAB",
+                "code": "VETOR",
+                "display": "Vetor de leituras"
+              }
+            ]
+          },
+          "dataAbsentReason": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                "code": "unknown"
+              }
+            ]
           }
         }
       ]

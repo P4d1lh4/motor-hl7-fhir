@@ -4,6 +4,7 @@ O python-hl7 representa um campo sem ^ como texto simples e um campo com ^ como 
 `componentes` esconde essa diferença.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -14,16 +15,22 @@ from motor.mllp.cabecalho import ler_dtm_local
 V2_0203 = "http://terminology.hl7.org/CodeSystem/v2-0203"
 TIPO_FISICO = "http://terminology.hl7.org/CodeSystem/location-physical-type"
 
+# Escape .sp<n>: n quebras de linha (sem n, uma). O teto impede que um número enorme na
+# mensagem vire uma string gigante.
+_ESPACO_VERTICAL = re.compile(r"\.sp(\d*)")
+MAX_QUEBRAS_SP = 99
 
-def repeticoes(segmento: hl7.Segment, campo: int) -> list[list[str]]:
-    """Cada repetição do campo como lista de componentes (só o 1º subcomponente de cada)."""
+
+def repeticoes(segmento: hl7.Segment, campo: int, vazias: bool = False) -> list[list[str]]:
+    """Cada repetição do campo como lista de componentes (só o 1º subcomponente de cada).
+    `vazias=True` mantém as repetições vazias (`1^2~~3^4`), onde a posição importa (NA)."""
     try:
         valor = segmento(campo)
     except IndexError:
         return []
     if isinstance(valor, str):
         return [[valor]] if valor else []
-    return [c for c in (componentes(r) for r in valor) if any(c)]
+    return [c for c in (componentes(r) for r in valor) if vazias or any(c)]
 
 
 def componentes(repeticao: object) -> list[str]:
@@ -46,7 +53,8 @@ def _primeiro_subcomponente(c: object) -> str:
 class Escapes:
     """Decodifica as sequências de escape do v2 (2.5.1, seção 2.7) com os delimitadores do MSH.
 
-    \\F\\ \\S\\ \\T\\ \\R\\ \\E\\ viram o delimitador; \\.br\\ e \\.sp\\ viram quebra de linha;
+    \\F\\ \\S\\ \\T\\ \\R\\ \\E\\ viram o delimitador; \\.br\\ vira quebra de linha e \\.sp<n>\\, n quebras
+    (sem n, uma; no máximo MAX_QUEBRAS_SP);
     \\Xhh..\\ vira os caracteres dos bytes; formatação (\\H\\, \\N\\, \\.in\\...), troca de
     conjunto de caracteres (\\C..\\, \\M..\\) e sequências desconhecidas saem. Não usa o
     `unescape` do python-hl7 porque ele registra o campo inteiro no log quando a sequência
@@ -77,9 +85,11 @@ class Escapes:
 
     def _sequencia(self, codigo: str) -> str:
         fixas = {"F": self.campo, "S": self.componente, "T": self.subcomponente, "R": self.repeticao,
-                 "E": self.escape, ".br": "\n", ".sp": "\n"}
+                 "E": self.escape, ".br": "\n"}
         if codigo in fixas:
             return fixas[codigo]
+        if espaco := _ESPACO_VERTICAL.fullmatch(codigo):
+            return "\n" * min(int(espaco.group(1) or 1), MAX_QUEBRAS_SP)
         if codigo.startswith("X"):
             try:
                 return bytes.fromhex(codigo[1:]).decode("latin-1")

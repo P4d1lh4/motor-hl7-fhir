@@ -101,13 +101,13 @@ CWE.1-3 → coding[1] (code, display, system), CWE.4-6 → coding[2], CWE.9 → 
 | SN, SN.3 = `-` | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-sn-to-range.html | valueRange: SN.2 → low, SN.4 → high; extensão originalText | ✅ |
 | SN, outro SN.3 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-sn-to-quantity.html | valueQuantity: SN.1 → comparator (`=` sai), SN.2 → value; originalText se SN.3 ou SN.4 vierem | ✅ |
 | SN que não cabe acima (número inválido, razão sem um dos números) | linha de recurso do mapa do OBX | valueString | ✅ |
-| NA | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-na-to-sampleddata.html | um `component` por valor, com o code do OBX-3 e valueQuantity; valor vazio → dataAbsentReason `unknown`. O guia manda SampledData, que exige origin e period que o v2 não tem | 🔀 ADR 0011 |
+| NA | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-na-to-sampleddata.html | um `component` por amostra, com o code do OBX-3, valueQuantity e a extensão `posicao-na` (repetição e posição); grupos com a largura do maior; posição ou repetição vazia → dataAbsentReason `unknown`. O guia manda SampledData, que exige origin e period que o v2 não tem | 🔀 ADR 0011 |
 | DT, DTM | linha `IF OBX-2 IN ("DTM", "DT")` do mapa do OBX | valueDateTime, na precisão do v2 | ✅ |
 | TS | https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-ts-to-datetime.html | valueDateTime (TS.1); TS.2 sem destino | ✅ |
 
 ## Escapes do v2
 
-`\F\ \S\ \T\ \R\ \E\ \.br\` e `\Xhh\` são decodificados com os delimitadores do MSH em nomes (XPN), displays e text do CWE, unidade do OBX-6, OBX-5 de texto (ST, TX, FT, SN em texto) e OBX-7. Códigos e chaves ficam como vieram. Decodificador próprio (`motor.mapeamento.campos.Escapes`), porque o do python-hl7 registra o campo no log (ADR 0011).
+`\F\ \S\ \T\ \R\ \E\ \.br\ \.sp<n>\` e `\Xhh\` são decodificados com os delimitadores do MSH em nomes (XPN), displays e text do CWE, unidade do OBX-6, OBX-5 de texto (ST, TX, FT, SN em texto) e OBX-7. Códigos e chaves ficam como vieram. Texto do OBX-5 vazio depois de decodificar → dataAbsentReason `unknown`. Decodificador próprio (`motor.mapeamento.campos.Escapes`), porque o do python-hl7 registra o campo no log (ADR 0011).
 
 ## Tabelas de vocabulário
 

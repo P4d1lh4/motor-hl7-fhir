@@ -8,12 +8,14 @@ e mapas de tipo de dado do guia; desvios no ADR 0011).
 - SN → pelo comparador (SN.1) e pelo separador (SN.3): `<>` ou `+` → valueString; `:` ou `/` →
   valueRatio (SN[Ratio]); `-` → valueRange (SN[Range]); outro → valueQuantity (SN[Quantity]).
   Número inválido cai na linha de recurso do guia: valueString.
-- NA → component, um por valor (o guia leva a SampledData, que exige origin e period que o v2 não
-  tem: ADR 0011).
+- NA → component, um por amostra, com a repetição e a posição na extensão `posicao-na` (o guia
+  leva a SampledData, que exige origin e period que o v2 não tem: ADR 0011).
+- Texto vazio depois de decodificar os escapes → dataAbsentReason (string vazia não é FHIR).
 - OBX-5 repetido → component, um por repetição, com o code do OBX-3 (o guia lista o component
   como uma das três saídas e usa `component[each].code`).
 """
 
+import math
 from decimal import Decimal, InvalidOperation
 
 from motor.mapeamento import ErroDeMapeamento
@@ -22,6 +24,7 @@ from motor.mapeamento.codificacao import Codificacao
 
 ORIGINAL_TEXT = "http://hl7.org/fhir/StructureDefinition/originalText"
 DATA_ABSENT_REASON = "http://terminology.hl7.org/CodeSystem/data-absent-reason"
+POSICAO_NA = "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na"
 
 TIPOS_TEXTO = frozenset({"ST", "TX", "FT"})
 TIPOS_CODIFICADOS = frozenset({"CWE", "CE"})
@@ -33,14 +36,13 @@ SEPARADORES_RAZAO = frozenset({":", "/"})
 
 
 def valor_obx(tipo: str, valores: list[list[str]], unidade: list[str], codigo: dict, cod: Codificacao) -> dict:
-    """`valores`: as repetições do OBX-5; `unidade`: o OBX-6; `codigo`: o code da Observation
-    (OBX-3), repetido em cada component."""
-    if not valores:
+    """`valores`: as repetições do OBX-5, inclusive as vazias (`repeticoes(..., vazias=True)`);
+    `unidade`: o OBX-6; `codigo`: o code da Observation (OBX-3), repetido em cada component."""
+    if not any(any(valor) for valor in valores):
         return {}
     if tipo == "NA":
-        numeros = [n for valor in valores for n in valor]
-        return {"component": [{"code": codigo, **_valor_na(n, unidade, cod)} for n in numeros]}
-    um = [_valor(tipo, valor, unidade, cod) for valor in valores]
+        return {"component": _componentes_na(valores, unidade, codigo, cod)}
+    um = [_valor(tipo, valor, unidade, cod) for valor in valores if any(valor)]
     if len(um) == 1:
         return um[0]
     return {"component": [{"code": codigo, **v} for v in um]}
@@ -50,7 +52,7 @@ def _valor(tipo: str, valor: list[str], unidade: list[str], cod: Codificacao) ->
     if tipo == "NM":
         return {"valueQuantity": _quantidade(_numero_ou_dlq(componente(valor, 1)), unidade, cod)}
     if tipo in TIPOS_TEXTO:
-        return {"valueString": cod.texto(componente(valor, 1))}
+        return _texto(cod.texto(componente(valor, 1)))
     if tipo in TIPOS_CODIFICADOS:
         return {"valueCodeableConcept": cod.codeable_concept(valor)}
     if tipo in TIPOS_DATA:
@@ -60,10 +62,44 @@ def _valor(tipo: str, valor: list[str], unidade: list[str], cod: Codificacao) ->
     raise ErroDeMapeamento("OBX-2 sem mapeamento")
 
 
+def _texto(texto: str) -> dict:
+    """valueString, ou dataAbsentReason quando o texto decodificado fica vazio."""
+    return {"valueString": texto} if texto.strip() else _ausente()
+
+
+def _ausente() -> dict:
+    return {"dataAbsentReason": {"coding": [{"system": DATA_ABSENT_REASON, "code": "unknown"}]}}
+
+
+def _componentes_na(valores: list[list[str]], unidade: list[str], codigo: dict, cod: Codificacao) -> list[dict]:
+    """Cada repetição do NA é um grupo; cada componente, uma posição no grupo (considerações de
+    implementação do guia, "Numeric Array to Sampled Data Mapping"). Todos os grupos têm a largura
+    do maior; posição vazia, ou repetição vazia, fica com dataAbsentReason."""
+    largura = max(len(valor) for valor in valores)
+    return [
+        {
+            "extension": [_posicao_na(repeticao, posicao)],
+            "code": codigo,
+            **_valor_na(componente(valor, posicao), unidade, cod),
+        }
+        for repeticao, valor in enumerate(valores, start=1)
+        for posicao in range(1, largura + 1)
+    ]
+
+
+def _posicao_na(repeticao: int, posicao: int) -> dict:
+    return {
+        "url": POSICAO_NA,
+        "extension": [
+            {"url": "repeticao", "valuePositiveInt": repeticao},
+            {"url": "posicao", "valuePositiveInt": posicao},
+        ],
+    }
+
+
 def _valor_na(numero: str, unidade: list[str], cod: Codificacao) -> dict:
-    """NA.n vazio (valor que falta no vetor) mantém a posição com dataAbsentReason."""
     if not numero:
-        return {"dataAbsentReason": {"coding": [{"system": DATA_ABSENT_REASON, "code": "unknown"}]}}
+        return _ausente()
     return {"valueQuantity": _quantidade(_numero_ou_dlq(numero), unidade, cod)}
 
 
@@ -78,13 +114,18 @@ def _data_hora(dtm: str) -> str:
 
 
 def numero(texto: str) -> int | float:
-    """NM → decimal. Sem ponto vira inteiro; com ponto, float (ADR 0011). ValueError se não é número."""
+    """NM → decimal. Sem ponto vira inteiro; com ponto, float (ADR 0011). ValueError se não é número
+    ou se sai do alcance do float (1.0E+400 viraria inf, 1E-400 viraria 0): o JSON não tem inf, e
+    trocar o valor seria inventar."""
     try:
         decimal = Decimal(texto)
     except InvalidOperation as erro:
         raise ValueError("não é número") from erro
     if not decimal.is_finite():
         raise ValueError("não é número")
+    aproximado = float(decimal)
+    if not math.isfinite(aproximado) or (aproximado == 0 and decimal != 0):
+        raise ValueError("número fora do alcance")
     return int(decimal) if decimal == decimal.to_integral_value() and "." not in texto else float(decimal)
 
 
@@ -112,9 +153,9 @@ def _sn(sn: list[str], unidade: list[str], cod: Codificacao) -> dict:
     comparador, separador = componente(sn, 1), componente(sn, 3)
     texto = _texto_sn(sn, unidade, cod)
     if comparador == "<>" or separador == "+":
-        return {"valueString": texto}
+        return _texto(texto)
     if comparador not in COMPARADORES | SEM_COMPARADOR:
-        return {"valueString": texto}
+        return _texto(texto)
     try:
         if separador in SEPARADORES_RAZAO:
             return {"valueRatio": _razao(sn, unidade, cod)}
@@ -123,14 +164,14 @@ def _sn(sn: list[str], unidade: list[str], cod: Codificacao) -> dict:
         return {"valueQuantity": _quantidade_sn(sn, unidade, cod)}
     except ValueError:
         # "If line 19 through 23 all fail while OBX-2 = SN" → valueString.
-        return {"valueString": texto}
+        return _texto(texto)
 
 
 def _texto_sn(sn: list[str], unidade: list[str], cod: Codificacao) -> str:
     """OBX-5.1 + " " + OBX-5.2 + " " + OBX-5.3 + " " + OBX-5.4 + " " + OBX-6, sem os vazios e
     sem os escapes do v2."""
     partes = [*(componente(sn, n) for n in range(1, 5)), componente(unidade, 2) or componente(unidade, 1)]
-    return cod.texto(" ".join(p for p in partes if p))
+    return cod.texto(" ".join(p for p in partes if p)).strip()
 
 
 def _texto_original(sn: list[str]) -> list[dict]:
@@ -160,6 +201,8 @@ def _faixa(sn: list[str], unidade: list[str], cod: Codificacao) -> dict:
     }
     if not faixa:
         raise ValueError("faixa sem limites")
+    if len(faixa) == 2 and faixa["low"]["value"] > faixa["high"]["value"]:
+        raise ValueError("faixa invertida")  # rng-2: low <= high
     return {"extension": _texto_original(sn), **faixa}
 
 

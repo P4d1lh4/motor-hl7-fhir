@@ -2,6 +2,7 @@
 
 import pytest
 
+from motor.mapeamento import ErroDeMapeamento
 from motor.mapeamento.adt import mapear_adt
 from motor.mapeamento.campos import Escapes
 from motor.mapeamento.codificacao import Codificacao
@@ -94,13 +95,11 @@ def test_na_vira_um_component_por_valor_com_o_code_do_obx3() -> None:
     codigo = corpo["code"]
     mmol = {"unit": "mmol/L", "code": "mmol/L", "system": "http://unitsofmeasure.org"}
 
-    assert valor(corpo) == {"component": [
-        {"code": codigo, "valueQuantity": {"value": 1.2, **mmol}},
-        {"code": codigo, "dataAbsentReason": {"coding": [
-            {"system": "http://terminology.hl7.org/CodeSystem/data-absent-reason", "code": "unknown"}]}},
-        {"code": codigo, "valueQuantity": {"value": 1.9, **mmol}},
-        {"code": codigo, "valueQuantity": {"value": 2, **mmol}},
-    ]}
+    # Grupos com a largura do maior (3): o 2º grupo completa com dataAbsentReason.
+    assert posicoes(corpo) == [(1, 1, 1.2), (1, 2, None), (1, 3, 1.9), (2, 1, 2), (2, 2, None), (2, 3, None)]
+    assert all(c["code"] == codigo for c in corpo["component"])
+    assert corpo["component"][0]["valueQuantity"] == {"value": 1.2, **mmol}
+    assert corpo["component"][1]["dataAbsentReason"] == AUSENTE
 
 
 @pytest.mark.parametrize(
@@ -237,3 +236,73 @@ def test_escapes_usam_os_delimitadores_do_msh() -> None:
 
     assert Escapes.da_mensagem(msg) == Escapes()
     assert outros("a/F/b/S/c/T/d/R/e/E/f") == "a!b#c$d*e/f"
+
+
+# --- Revisão do Codex do commit a22daca (H8), 2026-11-30 ------------------------------------------
+
+POSICAO_NA = "http://hospital-sintetico.example/fhir/StructureDefinition/posicao-na"
+AUSENTE = {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/data-absent-reason", "code": "unknown"}]}
+
+
+def posicoes(corpo: dict) -> list[tuple[int, int, object]]:
+    """(repetição, posição, valor ou None) de cada component de um NA."""
+    saida = []
+    for c in corpo["component"]:
+        (ext,) = [e for e in c.get("extension", []) if e["url"] == POSICAO_NA]
+        partes = {e["url"]: e["valuePositiveInt"] for e in ext["extension"]}
+        saida.append((partes["repeticao"], partes["posicao"], c.get("valueQuantity", {}).get("value")))
+    return saida
+
+
+def test_na_preserva_a_repeticao_vazia_e_a_posicao_de_cada_amostra() -> None:
+    corpo = observacao("NA", "1^2~~3^4")
+
+    assert posicoes(corpo) == [(1, 1, 1), (1, 2, 2), (2, 1, None), (2, 2, None), (3, 1, 3), (3, 2, 4)]
+    assert all(c["dataAbsentReason"] == AUSENTE for c in corpo["component"] if "valueQuantity" not in c)
+
+
+def test_na_distingue_matriz_de_vetor() -> None:
+    assert posicoes(observacao("NA", "1^2~3^4")) == [(1, 1, 1), (1, 2, 2), (2, 1, 3), (2, 2, 4)]
+    assert posicoes(observacao("NA", "1^2^3^4")) == [(1, 1, 1), (1, 2, 2), (1, 3, 3), (1, 4, 4)]
+
+
+def test_texto_vazio_depois_dos_escapes_vira_data_absent_reason() -> None:
+    repetido = observacao("FT", r"Resultado normal~\H\\N\ ")
+    unico = observacao("ST", r"\H\\N\ ")
+
+    assert valor(repetido) == {"component": [
+        {"code": repetido["code"], "valueString": "Resultado normal"},
+        {"code": repetido["code"], "dataAbsentReason": AUSENTE},
+    ]}
+    assert valor(unico) == {}
+    assert unico["dataAbsentReason"] == AUSENTE
+
+
+def test_sn_com_texto_de_recurso_vazio_vira_data_absent_reason() -> None:
+    corpo = observacao("SN", r"\H\^\N\ ")
+
+    assert valor(corpo) == {}
+    assert corpo["dataAbsentReason"] == AUSENTE
+
+
+def test_sn_fora_do_alcance_do_float_cai_no_texto() -> None:
+    assert valor(observacao("SN", "^1.0E+400")) == {"valueString": "1.0E+400"}
+    assert valor(observacao("SN", "^1E-400")) == {"valueString": "1E-400"}
+
+
+@pytest.mark.parametrize(("tipo", "numero"), [("NM", "1.0E+400"), ("NA", "1^1.0E+400"), ("NM", "1E-400")])
+def test_nm_e_na_fora_do_alcance_do_float_vao_para_a_dlq(tipo: str, numero: str) -> None:
+    with pytest.raises(ErroDeMapeamento):
+        observacao(tipo, numero)
+
+
+def test_sn_com_faixa_invertida_cai_no_texto() -> None:
+    assert valor(observacao("SN", "^200^-^150", "mg/dL^mg/dL^UCUM")) == {"valueString": "200 - 150 mg/dL"}
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [(r"a\.sp\b", "a\nb"), (r"a\.sp2\b", "a\n\nb"), (r"a\.sp0\b", "ab"), (r"a\.spx\b", "ab")],
+)
+def test_sp_com_contagem_gera_as_quebras(texto: str, esperado: str) -> None:
+    assert Escapes()(texto) == esperado
