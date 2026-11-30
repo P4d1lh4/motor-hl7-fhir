@@ -11,9 +11,9 @@ Legenda: ✅ lido na página do guia · ⚠️ não conferido · 🔀 desvio, co
 |---|---|---|
 | ADT^A01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-adt-a01-to-bundle.html | ✅ |
 | ADT^A03 | não existe no guia; usa os mapas de segmento do A01 | 🔀 ADR 0004 (feito) |
-| ORU^R01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-oru-r01-to-bundle.html | ✅ |
+| ORU^R01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-oru-r01-to-bundle.html | ✅ / 🔀 ADR 0011 (feito) |
 
-No ORU^R01: ORC/OBR → DiagnosticReport; OBX → Observation; `DiagnosticReport.result` aponta para cada Observation, e a Observation aponta para Patient e Encounter.
+No ORU^R01 (mapa de mensagem ORU_R01, conferido em 2026-11-30): PID → Patient e PV1 → Encounter (mesmas funções do ADT); cada OBR → um DiagnosticReport; cada OBX depois dele → uma Observation. `DiagnosticReport.result` aponta para cada Observation, e cada Observation aponta para o Patient (`subject`) e para o Encounter (`encounter`). Sem PV1, não há Encounter nem as referências a ele. Mapeador: `motor.mapeamento.oru.mapear_oru`, registrado em `motor.worker.MAPEADORES["ORU^R01"]`; golden em `tests/golden/oru_r01/`. Desvios e o que fica de fora: ADR 0011.
 
 ## PID → Patient (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-pid-to-patient.html)
 
@@ -37,31 +37,50 @@ Campo vazio no PID mantém o valor gravado; `""` apaga (PID-5, PID-7, PID-8). O 
 | PV1-44 | period.start | na precisão do v2 (2026-11 continua 2026-11) | ✅ |
 | PV1-45 | period.end | o status vem do evento (A03 → finished), mesmo sem PV1-45 | ✅ / 🔀 ADR 0004 |
 | (evento) | status | tabela 0003: A01 in-progress, A03 finished; A01 depois da alta não reabre nem troca os dados da alta | 🔀 ADR 0003 e 0004 |
+| (ORU^R01) | status | sem evento ADT: regra do mapa do PV1 — PV1-45 preenchido → finished; senão tabela 0004 (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70004-to-encounter-status.html) | 🔀 ADR 0011 |
 | (status finished) | location.status | completed (o guia deixa active) | 🔀 ADR 0004 |
 
 ## OBR → DiagnosticReport (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-obr-to-diagnosticreport.html)
 
+ConceptMap de status: tabela 0123 → DiagnosticReport.status (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70123-queries-to-diagnostic-report-status.html, `Tabela.STATUS_DIAGNOSTIC_REPORT`).
+
 | Campo | FHIR | Observação | |
 |---|---|---|---|
-| OBR-2 / OBR-3 | identifier | tipos PLAC / FILL | ✅ |
-| OBR-4 | code | | ✅ |
+| OBR-3 | identifier (tipo FILL; é a chave do PUT condicional) | EI → Identifier: EI.1 → value; system pela autoridade EI.2 (ou MSH-4); obrigatório | 🔀 ADR 0011 |
+| OBR-2 | identifier (tipo PLAC) | mesma regra do OBR-3; opcional | 🔀 ADR 0011 |
+| OBR-4 | code | CWE → CodeableConcept; obrigatório | ✅ |
 | OBR-7 | effectiveDateTime | effectivePeriod.start se OBR-8 vier preenchido | ✅ |
 | OBR-8 | effectivePeriod.end | | ✅ |
-| OBR-22 | issued | | ✅ |
-| OBR-25 | status | tabela 0123: F final, P preliminary, C corrected, R partial, X cancelled | ✅ |
+| OBR-22 | issued | instant: só com hora; OBR-22 só com a data fica de fora | ✅ |
+| OBR-25 | status | tabela 0123: O/I/S registered, P preliminary, C corrected, R partial, F final, X cancelled; vazio ou sem correspondência (A, Y, Z, M, N) → DLQ | ✅ |
+| (PID) | subject | o mapa de mensagem não define; referência ao Patient da mensagem | 🔀 ADR 0011 |
+| (PV1) | encounter | referência ao Encounter da mensagem (mapa ORU_R01, linha do ORC) | ✅ |
+| (OBX) | result | uma referência por OBX do grupo (mapa ORU_R01) | ✅ |
+| OBR-24 | category | tabela 0074 não copiada | ⚠️ fora por enquanto |
 
 ## OBX → Observation (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-obx-to-observation.html)
 
+ConceptMaps: tabela 0085 → Observation.status (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70085-to-observation-status.html, `Tabela.STATUS_OBSERVATION`) e tabela 0078 → interpretation (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70078-to-v3-observationinterpretation.html, `Tabela.INTERPRETACAO`).
+
 | Campo | FHIR | Observação | |
 |---|---|---|---|
-| OBX-2 | (tipo de value[x]) | NM → valueQuantity, ST/TX/FT → valueString, CWE/CE → valueCodeableConcept | ✅ |
-| OBX-3 | code | mapear para LOINC | ✅ |
-| OBX-5 | value[x] | | ✅ |
-| OBX-6 | valueQuantity (unidade) | NM e NA; mapear para UCUM | ⚠️ linha lida em resumo |
-| OBX-2 = SN | valueRatio, valueRange ou valueQuantity, conforme OBX-5.3 | onde a unidade entra em valueRange.low/high não foi conferido | ⚠️ |
-| OBX-8 | interpretation | tabela 0078: código igual em V3 ObservationInterpretation (H → H, LL → LL...); AC, HM, OBX, QCF e TOX sem correspondência | ✅ |
-| OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error | ✅ |
-| OBX-14 | effectiveDateTime | | ⚠️ linha lida em resumo |
+| OBR-3 + OBX-3 + OBX-4 | identifier (chave do PUT condicional) | `<OBR-3.1>/<OBX-3.3>/<OBX-3.1>/<OBX-4>`, cada valor escapado; system `<autoridade do OBR-3>/observation`; OBX repetido no mesmo OBR → DLQ | 🔀 ADR 0002 e 0011 |
+| OBX-2 | (tipo de value[x]) | NM → valueQuantity, ST/TX/FT → valueString, CWE/CE → valueCodeableConcept; outros tipos (SN, NA, DT, TS...) → DLQ | ✅ / 🔀 ADR 0011 |
+| OBX-3 | code | CWE → CodeableConcept; obrigatório | ✅ |
+| OBX-4 | (só na chave) | o guia indica uma extensão de subidentificador ainda não definida | 🔀 ADR 0011 |
+| OBX-5 | value[x] | uma repetição; mais de uma (Observation.component) → DLQ | ✅ / 🔀 ADR 0011 |
+| OBX-6 | valueQuantity.unit, .code, .system | CWE → Quantity: CWE.2 (ou CWE.1) → unit; CWE.1 → code e CWE.3 → system quando o sistema tem URI conhecido | ✅ / 🔀 ADR 0011 |
+| OBX-7 | referenceRange.text | | ✅ |
+| OBX-8 | interpretation (todas as repetições) | tabela 0078: código igual em V3 ObservationInterpretation; sem correspondência (AC, HM, OBX, QCF, TOX) fica no sistema v2-0078 | ✅ / 🔀 ADR 0011 |
+| OBX-11 | status | tabela 0085: F final, P preliminary, C corrected, A amended, X cancelled, D/W entered-in-error; vazio ou sem correspondência (B, I, N, O, R, S, V, U) → DLQ | ✅ / 🔀 ADR 0011 |
+| OBX-14 | effectiveDateTime | | ✅ |
+| (PID) | subject | mapa ORU_R01 | ✅ |
+| (PV1) | encounter | mapa ORU_R01 | ✅ |
+| OBX-19 | extensão observation-analysis-date-time | | ⚠️ fora por enquanto |
+
+## CWE → CodeableConcept (https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-cwe-to-codeableconcept.html)
+
+CWE.1-3 → coding[1] (code, display, system), CWE.4-6 → coding[2], CWE.9 → text. O guia diz que o URI do CWE.3 vem da tabela de vocabulário; essa tabela (0396) não está no projeto, então só LN, SCT e UCUM têm system (URIs do FHIR R4). Outro nome: coding sem system (ADR 0011).
 
 ## Tabelas de vocabulário
 

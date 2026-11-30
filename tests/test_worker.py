@@ -57,14 +57,15 @@ def estado(url: str, id_: int) -> tuple:
         return conexao.execute("SELECT status, last_error FROM inbox WHERE id = %s", (id_,)).fetchone()
 
 
-def processar_uma(url: str, fhir: FhirFalso) -> None:
+def processar_uma(url: str, fhir: FhirFalso, mapeadores: dict | None = None) -> None:
     async def principal() -> None:
         hapi = Hapi.para("http://fhir.teste/fhir", httpx.MockTransport(fhir))
         async with AsyncConnectionPool(url, min_size=1, max_size=2, open=False) as pool:
             fila = Fila(pool)
             item = await fila.pegar()
             assert item is not None
-            await Worker(fila, hapi).processar(item)
+            worker = Worker(fila, hapi) if mapeadores is None else Worker(fila, hapi, mapeadores)
+            await worker.processar(item)
         await hapi.fechar()
 
     rodar(principal)
@@ -111,11 +112,10 @@ def test_recusa_do_servidor_vai_para_a_dlq(banco: str) -> None:
 
 
 def test_mensagem_sem_mapeamento_vai_para_a_dlq_sem_chamar_o_servidor(banco: str) -> None:
-    crua = A01.replace(b"ADT^A01^ADT_A01", b"ORU^R01^ORU_R01")
-    id_ = gravar(banco, crua)
+    id_ = gravar(banco, A01)
     fhir = FhirFalso()
 
-    processar_uma(banco, fhir)
+    processar_uma(banco, fhir, mapeadores={})
 
     assert estado(banco, id_) == ("dlq", "ErroDeMapeamento: tipo de mensagem ainda sem mapeamento")
     assert fhir.bundles == []

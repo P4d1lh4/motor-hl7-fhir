@@ -2,7 +2,7 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** ADT^A01 e ADT^A03 funcionam de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ORU^R01 ainda vai para a DLQ (sem mapeamento); a API admin lista a DLQ e reprocessa depois que o mapeamento existir, como foi feito com as altas quando o A03 passou a ser mapeado.
+> **Situação:** ADT^A01 e ADT^A03 funcionam de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ORU^R01 já é mapeado para DiagnosticReport e Observation (testes unitários e golden; ainda não testado de ponta a ponta no HAPI). Mensagens que caíram na DLQ antes disso podem ser reprocessadas pela API admin, como foi feito com as altas quando o A03 passou a ser mapeado.
 
 ## Escopo do MVP
 

@@ -29,22 +29,49 @@ NIVEIS_PL = ((4, "si"), (1, None), (2, "ro"), (3, "bd"))
 
 
 def mapear_adt(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str, str] = AUTORIDADES) -> Resultado:
+    status = traduzir(Tabela.EVENTO_STATUS_ENCOUNTER, cabecalho.remetente.evento)
+    if status is None:
+        raise ErroDeMapeamento("evento sem status de Encounter")
+    paciente = patient(segmento(msg, "PID"), cabecalho.remetente.instituicao, autoridades)
+    return Resultado((paciente, *visita(segmento(msg, "PV1"), cabecalho, paciente, status["code"], autoridades)))
+
+
+def visita(
+    pv1: hl7.Segment, cabecalho: Cabecalho, paciente: Recurso, status: str, autoridades: Mapping[str, str]
+) -> tuple[Recurso, ...]:
+    """PV1 → Locations e Encounter, o Encounter por último. `status` vem de quem chama: no ADT, do
+    evento (ADR 0004); no ORU, do próprio PV1 (`status_pelo_pv1`)."""
     instituicao = cabecalho.remetente.instituicao
-    paciente = _patient(_segmento(msg, "PID"), instituicao, autoridades)
-    pv1 = _segmento(msg, "PV1")
     locais = _locations(pv1, instituicao, autoridades)
-    encontro = _encounter(pv1, cabecalho, paciente, locais[-1] if locais else None, autoridades)
-    return Resultado((paciente, *locais, encontro))
+    encontro = _encounter(pv1, instituicao, paciente, locais[-1] if locais else None, status, autoridades)
+    return (*locais, encontro)
 
 
-def _segmento(msg: hl7.Message, nome: str) -> hl7.Segment:
+def status_pelo_pv1(pv1: hl7.Segment) -> str:
+    """Regra do mapa do PV1: PV1-45 preenchido → finished; senão, a classe PV1-2 (tabela 0004)."""
+    if _instante_do_campo(pv1, 45):
+        return "finished"
+    status = traduzir(Tabela.CLASSE_PACIENTE_STATUS_ENCOUNTER, _classe_v2(pv1))
+    if status is None:
+        raise ErroDeMapeamento("PV1-2 sem status de Encounter")
+    return status["code"]
+
+
+def _classe_v2(pv1: hl7.Segment) -> str:
+    classe = componente(next(iter(repeticoes(pv1, 2)), []), 1)
+    if not classe:
+        raise ErroDeMapeamento("PV1-2 vazio")  # Encounter.class é obrigatório no R4
+    return classe
+
+
+def segmento(msg: hl7.Message, nome: str) -> hl7.Segment:
     try:
         return msg.segment(nome)
     except KeyError as erro:
         raise ErroDeMapeamento(f"segmento {nome} ausente") from erro
 
 
-def _traduzir(tabela: Tabela, codigo: str) -> dict | None:
+def traduzir(tabela: Tabela, codigo: str) -> dict | None:
     try:
         par = carregar(tabela).traduzir(codigo)
     except CodigoForaDaTabela as erro:
@@ -63,7 +90,7 @@ def _identificador_cx(cx: list[str], tipo_padrao: str, instituicao: str, autorid
     }
 
 
-def _patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> Recurso:
+def patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> Recurso:
     cxs = repeticoes(pid, 3)
     if not cxs:
         raise ErroDeMapeamento("PID-3 vazio")
@@ -80,7 +107,7 @@ def _patient(pid: hl7.Segment, instituicao: str, autoridades: Mapping[str, str])
     sexo = componente(next(iter(repeticoes(pid, 8)), []), 1)
     if sexo == NULO_V2:
         corpo["gender"] = None
-    elif sexo and (genero := _traduzir(Tabela.SEXO, sexo)):
+    elif sexo and (genero := traduzir(Tabela.SEXO, sexo)):
         corpo["gender"] = genero["code"]
 
     nascimento = componente(next(iter(repeticoes(pid, 7)), []), 1)
@@ -149,31 +176,27 @@ def _instante_do_campo(pv1: hl7.Segment, campo: int) -> str | None:
 
 def _encounter(
     pv1: hl7.Segment,
-    cabecalho: Cabecalho,
+    instituicao: str,
     paciente: Recurso,
     local: Recurso | None,
+    status: str,
     autoridades: Mapping[str, str],
 ) -> Recurso:
-    visita = next(iter(repeticoes(pv1, 19)), [])
-    if not componente(visita, 1):
+    numero = next(iter(repeticoes(pv1, 19)), [])
+    if not componente(numero, 1):
         raise ErroDeMapeamento("PV1-19 vazio")
-    identifier = _identificador_cx(visita, "VN", cabecalho.remetente.instituicao, autoridades)
+    identifier = _identificador_cx(numero, "VN", instituicao, autoridades)
     identifier["type"]["text"] = "visit number"
 
-    status = _traduzir(Tabela.EVENTO_STATUS_ENCOUNTER, cabecalho.remetente.evento)
-    if status is None:
-        raise ErroDeMapeamento("evento sem status de Encounter")
     corpo: dict = {
         "resourceType": "Encounter",
         "identifier": [identifier],
-        "status": status["code"],
+        "status": status,
         "subject": referencia(paciente),
     }
 
-    classe_v2 = componente(next(iter(repeticoes(pv1, 2)), []), 1)
-    if not classe_v2:
-        raise ErroDeMapeamento("PV1-2 vazio")  # Encounter.class é obrigatório no R4
-    classe = _traduzir(Tabela.CLASSE_PACIENTE_CLASSE_ENCOUNTER, classe_v2)
+    classe_v2 = _classe_v2(pv1)
+    classe = traduzir(Tabela.CLASSE_PACIENTE_CLASSE_ENCOUNTER, classe_v2)
     if classe is None:
         raise ErroDeMapeamento("PV1-2 sem classe de Encounter")
     corpo["class"] = classe

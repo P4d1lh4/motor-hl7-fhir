@@ -18,4 +18,4 @@ O remetente reenvia a mensagem quando não recebe o ACK. O worker pode repetir u
 ## Consequências
 - Reprocessar mil mensagens não duplica recursos.
 - O mapeamento de Patient e Encounter vira "estado atual + evento → novo estado". É uma função pura, testável sem servidor.
-- Todo recurso precisa de um identificador de negócio estável. Observation não tem um no v2; a chave será derivada (OBR-3 + OBX-3 + OBX-4). A regra exata fica para quando o ORU^R01 for implementado.
+- Todo recurso precisa de um identificador de negócio estável. Observation não tem um no v2; a chave é derivada de OBR-3 + OBX-3 + OBX-4. A regra exata está no ADR 0011.

@@ -28,14 +28,14 @@ from motor.hapi import TEMPO_LIMITE, ErroPermanente, Hapi
 from motor.mapeamento import ErroDeMapeamento, Resultado
 from motor.mapeamento.adt import mapear_adt
 from motor.mapeamento.bundle import MESCLADORES, montar_bundle
+from motor.mapeamento.oru import mapear_oru
 from motor.mllp.cabecalho import Cabecalho, MensagemInvalida, ler_mensagem
 
 Mapeador = Callable[[Cabecalho, hl7.Message], Resultado]
 
 # O guia não tem mapa de mensagem para o A03: ele usa os mapas de segmento do A01, e o status
-# vem do evento (ADR 0004). ORU^R01 entra quando tiver mapeamento; até lá vai para a DLQ e pode
-# ser reprocessado depois.
-MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt, "ADT^A03": mapear_adt}
+# vem do evento (ADR 0004). ORU^R01 segue o mapa de mensagem ORU_R01 (ADR 0011).
+MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt, "ADT^A03": mapear_adt, "ORU^R01": mapear_oru}
 
 ESPERA_SEM_TRABALHO = 1.0  # segundos entre consultas quando a fila está vazia
 ESPERA_DEPOIS_DE_ERRO = 5.0  # segundos, quando o banco falha ao concluir ou registrar falha
