@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "motor-hl7-fhir"
+version = "0.1.0"
+description = "Motor de integração HL7 v2 (MLLP) → FHIR R4 para eventos hospitalares."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi==0.165.0",
+    "hl7==0.4.5",
+    "httpx==0.28.1",
+    "psycopg[binary]==3.3.9",
+    "psycopg-pool==3.3.3",
+    "uvicorn==0.54.0",
+]
+
+[project.scripts]
+motor-listener = "motor.listener:main"
+motor-worker = "motor.worker:main"
+motor-admin = "motor.admin.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+motor = ["vocab/conceptmaps/*.json", "migracoes/*.sql"]

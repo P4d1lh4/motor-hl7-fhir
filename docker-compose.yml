@@ -1,0 +1,107 @@
+# O token da API admin vem do .env (fora do Git); sem ele, só o serviço admin não sobe.
+# Senhas com valor padrão só para uso local; as portas ficam presas a 127.0.0.1.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: motor
+      POSTGRES_USER: motor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Por TCP: durante a inicialização o servidor temporário só escuta no socket Unix.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U motor -d motor"]
+      interval: 5s
+      retries: 10
+
+  # Roda as migrações e sai. Os serviços que usam o banco só sobem depois que ela termina bem.
+  migrar:
+    build: .
+    command: ["python", "-m", "motor.migrar"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+
+  listener:
+    build: .
+    command: ["python", "-m", "motor.listener"]
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    environment:
+      # Senha fora da URI: assim ela não precisa de codificação (o libpq lê PGPASSWORD).
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+      MOTOR_MLLP_HOST: 0.0.0.0
+      MOTOR_MLLP_PORT: "2575"
+    ports:
+      - "127.0.0.1:2575:2575"
+
+  worker:
+    build: .
+    command: ["python", "-m", "motor.worker"]
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+      hapi:
+        condition: service_started
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+      MOTOR_FHIR_URL: http://hapi:8080/fhir
+      MOTOR_WORKERS: "2"
+
+  admin:
+    build: .
+    command: ["python", "-m", "motor.admin"]
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    environment:
+      MOTOR_DATABASE_URL: postgresql://motor@postgres:5432/motor
+      PGPASSWORD: ${POSTGRES_PASSWORD:-motor-dev-local}
+      MOTOR_ADMIN_TOKEN: ${MOTOR_ADMIN_TOKEN:-}
+      MOTOR_ADMIN_HOST: 0.0.0.0
+      MOTOR_ADMIN_PORT: "8090"
+    ports:
+      - "127.0.0.1:8090:8090"
+
+  # Banco do HAPI, separado do banco do motor. Sem ele o HAPI usa H2 em memória
+  # e perde os recursos a cada reinício.
+  hapi-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hapi
+      POSTGRES_USER: hapi
+      POSTGRES_PASSWORD: ${HAPI_DB_PASSWORD:-hapi-dev-local}
+    volumes:
+      - hapidata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hapi -d hapi"]
+      interval: 5s
+      retries: 10
+
+  hapi:
+    image: hapiproject/hapi:v8.12.0-2
+    depends_on:
+      hapi-db:
+        condition: service_healthy
+    environment:
+      hapi.fhir.fhir_version: R4
+      spring.datasource.url: jdbc:postgresql://hapi-db:5432/hapi
+      spring.datasource.username: hapi
+      spring.datasource.password: ${HAPI_DB_PASSWORD:-hapi-dev-local}
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:
+  hapidata:

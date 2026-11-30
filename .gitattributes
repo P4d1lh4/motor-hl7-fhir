@@ -1,0 +1,2 @@
+*.hl7 -text
+src/motor/vocab/conceptmaps/*.json -text
