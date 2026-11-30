@@ -1,0 +1,25 @@
+{
+  "ordem": "planilha",
+  "planilha": {
+    "arquivo": "docs/acompanhamento.xlsx",
+    "aba": "Histórias",
+    "colunas": {
+      "id": "ID",
+      "titulo": "História",
+      "status": "Status",
+      "criterio": "Critério de aceite",
+      "descricao": "Descrição",
+      "depende": "Depende de"
+    },
+    "pendente": [
+      "A fazer"
+    ],
+    "feito": "Feito — aguardando revisão",
+    "bloqueado": "Bloqueado"
+  },
+  "verificacoes": [
+    ".venv/Scripts/python -m ruff check src tests",
+    ".venv/Scripts/python -m pytest -q"
+  ],
+  "notas": "Permissões da rodada de 2026-11-30: download do validador FHIR liberado. Não liberado: Docker (subir ou reconstruir contêineres, teste ponta a ponta no HAPI), pytest com MOTOR_TEST_PG_URL e revisão pelo Codex. Sem push, sem API paga."
+}
