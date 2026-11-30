@@ -1,6 +1,5 @@
 """Worker com fila real (Postgres) e servidor FHIR falso (httpx.MockTransport)."""
 
-import json
 import logging
 from pathlib import Path
 from uuid import uuid4
@@ -9,6 +8,7 @@ import httpx
 import psycopg
 import pytest
 from conftest import rodar
+from fhir_falso import FhirFalso
 from psycopg_pool import AsyncConnectionPool
 
 from motor.fila import Fila
@@ -18,27 +18,6 @@ from motor.mllp.cabecalho import ler_cabecalho
 from motor.worker import Worker
 
 A01 = (Path(__file__).parent / "golden" / "adt_a01" / "basico.hl7").read_bytes()
-
-
-class FhirFalso:
-    """Responde à busca de Encounter e à transação; guarda o que recebeu."""
-
-    def __init__(self, status_transacao: int = 200, encounter_atual: dict | None = None) -> None:
-        self.status_transacao = status_transacao
-        self.encounter_atual = encounter_atual
-        self.bundles: list[dict] = []
-
-    def __call__(self, requisicao: httpx.Request) -> httpx.Response:
-        if requisicao.method == "GET":
-            # Responde por tipo: o worker busca o Patient e o Encounter atuais.
-            atual = self.encounter_atual if requisicao.url.path.endswith("/Encounter") else None
-            entradas = [{"resource": atual}] if atual else []
-            return httpx.Response(200, json={"resourceType": "Bundle", "entry": entradas})
-        self.bundles.append(json.loads(requisicao.content))
-        if self.status_transacao != 200:
-            problema = {"issue": [{"diagnostics": "recusado: PAC0001 TESTE"}]}
-            return httpx.Response(self.status_transacao, json=problema)
-        return httpx.Response(200, json={"resourceType": "Bundle", "type": "transaction-response"})
 
 
 def gravar(url: str, crua: bytes) -> int:

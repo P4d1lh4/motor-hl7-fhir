@@ -1,7 +1,8 @@
 """Fixtures compartilhadas.
 
 Testes de integração usam um banco descartável `motor_teste`, criado a partir de
-MOTOR_TEST_PG_URL (um usuário que pode criar bancos). Sem a variável, eles são pulados.
+MOTOR_TEST_PG_URL (um usuário que pode criar bancos). Sem a variável, eles são pulados
+localmente e falham no CI (CI=true).
 """
 
 import asyncio
@@ -30,6 +31,9 @@ def rodar[T](fabrica: Callable[[], Awaitable[T]]) -> T:
 def url_banco_de_teste() -> Iterator[str]:
     url_admin = os.environ.get("MOTOR_TEST_PG_URL")
     if not url_admin:
+        # No CI (GitHub Actions define CI=true) o Postgres existe: faltar a variável é erro.
+        if os.environ.get("CI"):
+            pytest.fail("MOTOR_TEST_PG_URL ausente no CI: os testes com Postgres não podem ser pulados")
         pytest.skip("defina MOTOR_TEST_PG_URL para rodar os testes com Postgres")
     with psycopg.connect(url_admin, autocommit=True) as admin:
         admin.execute(f"DROP DATABASE IF EXISTS {BANCO_DE_TESTE} WITH (FORCE)")
