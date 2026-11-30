@@ -38,6 +38,7 @@ VERIFICACOES: tuple[tuple[str, str], ...] = (
             " WHERE table_name = 'inbox' AND column_name = 'posse')"
         ),
     ),
+    ("004_indice_da_fila", "SELECT to_regclass('inbox_pendente_id') IS NOT NULL"),
 )
 
 

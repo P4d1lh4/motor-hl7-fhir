@@ -187,3 +187,13 @@ def test_confirmar_posse_exige_a_ficha_e_o_prazo(banco: str) -> None:
         return com_folga, sem_folga, vencida
 
     assert rodar(lambda: com_fila(banco, acao)) == (True, False, False)
+
+
+def test_pegar_usa_o_indice_das_pendentes(banco: str) -> None:
+    """Com muitas concluídas, a `pegar` não pode percorrer o histórico (migração 004)."""
+    with psycopg.connect(banco) as conexao:
+        conexao.execute("SET enable_seqscan = off")  # tabela de teste vazia: forçar o uso de índice
+        plano = conexao.execute(
+            "EXPLAIN SELECT i.id FROM inbox i WHERE i.status = 'pendente' ORDER BY i.id LIMIT 1"
+        ).fetchall()
+    assert "inbox_pendente_id" in " ".join(linha[0] for linha in plano)

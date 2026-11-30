@@ -28,7 +28,7 @@ def test_busca_pede_para_nao_usar_o_cache_de_buscas_do_servidor() -> None:
 
     assert com_servidor(responder, lambda h: h.buscar("Encounter", ID)) is None
     [requisicao] = vistas
-    assert requisicao.headers["Cache-Control"] == "no-cache"
+    assert requisicao.headers["Cache-Control"] == "no-cache, no-store"
     assert requisicao.url.params["identifier"] == "http://exemplo.example/sid/vn|ATD1"
 
 
