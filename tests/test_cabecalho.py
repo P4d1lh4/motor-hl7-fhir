@@ -74,7 +74,7 @@ def test_msh10_vazio_e_invalido_mas_guarda_o_remetente_para_o_ack() -> None:
 
 def test_tipo_nao_suportado() -> None:
     with pytest.raises(MensagemInvalida) as erro:
-        ler_cabecalho(mensagem(msh9="ADT^A08^ADT_A01"))
+        ler_cabecalho(mensagem(msh9="ADT^A04^ADT_A01"))
 
     assert erro.value.remetente is not None
     assert erro.value.remetente.control_id == "MSG0001"

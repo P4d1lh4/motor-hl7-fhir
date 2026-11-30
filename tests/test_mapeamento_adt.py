@@ -54,7 +54,9 @@ def test_encounter_referencia_o_paciente_e_o_leito() -> None:
     assert encontro["subject"] == {"reference": r["Patient"][0].urn}
     leito = r["Location"][-1]
     assert leito.identificador.value == "HOSP/UTI/01/A"
-    assert encontro["location"] == [{"location": {"reference": leito.urn}, "status": "active"}]
+    # A referência leva o identificador da Location: o merge reconhece o leito entre eventos (ADR 0012).
+    ident = {"system": leito.identificador.system, "value": leito.identificador.value}
+    assert encontro["location"] == [{"location": {"reference": leito.urn, "identifier": ident}, "status": "active"}]
 
 
 def test_xpn3_com_varios_nomes_vira_varios_given() -> None:

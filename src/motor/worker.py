@@ -33,9 +33,13 @@ from motor.mllp.cabecalho import Cabecalho, MensagemInvalida, ler_mensagem
 
 Mapeador = Callable[[Cabecalho, hl7.Message], Resultado]
 
-# O guia não tem mapa de mensagem para o A03: ele usa os mapas de segmento do A01, e o status
-# vem do evento (ADR 0004). ORU^R01 segue o mapa de mensagem ORU_R01 (ADR 0011).
-MAPEADORES: Mapping[str, Mapeador] = {"ADT^A01": mapear_adt, "ADT^A03": mapear_adt, "ORU^R01": mapear_oru}
+# ADT: os mapas de mensagem do A02 e do A11 usam os mesmos PID e PV1 do A01; o A03, o A08 e o
+# A13 não têm mapa no guia e seguem a estrutura do A01. O status vem do evento (ADR 0004) e a
+# ordem dos eventos, da ADR 0003 e 0012. ORU^R01 segue o mapa de mensagem ORU_R01 (ADR 0011).
+MAPEADORES: Mapping[str, Mapeador] = {
+    **{f"ADT^{evento}": mapear_adt for evento in ("A01", "A02", "A03", "A08", "A11", "A13")},
+    "ORU^R01": mapear_oru,
+}
 
 ESPERA_SEM_TRABALHO = 1.0  # segundos entre consultas quando a fila está vazia
 ESPERA_DEPOIS_DE_ERRO = 5.0  # segundos, quando o banco falha ao concluir ou registrar falha

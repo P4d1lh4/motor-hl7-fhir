@@ -124,7 +124,7 @@ def test_reenvio_recebe_aa_de_novo() -> None:
 
 def test_mensagem_invalida_recebe_ar_e_nao_e_gravada() -> None:
     gravar = GravacaoFalsa()
-    nao_suportada = adt("M1").replace(b"ADT^A01^ADT_A01", b"ADT^A08^ADT_A01")
+    nao_suportada = adt("M1").replace(b"ADT^A01^ADT_A01", b"ADT^A04^ADT_A01")
 
     async def cenario(leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         escritor.write(enquadrar(nao_suportada))

@@ -12,7 +12,9 @@ import hl7
 # O Brasil não tem horário de verão desde 2019. Hora sem fuso no v2 é lida como hora de Recife.
 FUSO_PADRAO = timezone(timedelta(hours=-3))
 
-TIPOS_ACEITOS = frozenset({"ADT^A01", "ADT^A03", "ORU^R01"})
+TIPOS_ACEITOS = frozenset(
+    {"ADT^A01", "ADT^A02", "ADT^A03", "ADT^A08", "ADT^A11", "ADT^A13", "ORU^R01"}
+)
 
 # MSH-18 (primeira repetição) → codec Python. Vazio: UTF-8 (as mensagens do projeto são UTF-8).
 CHARSETS = {"": "utf-8", "UNICODE UTF-8": "utf-8", "8859/1": "latin-1", "ASCII": "ascii"}

@@ -19,7 +19,7 @@ As duas podem discordar, por exemplo numa A03 sem PV1-45.
 - **Encounter `finished` libera os leitos:** os itens de `Encounter.location` passam a `completed` ("o paciente esteve aqui"). O mapa do PV1 põe PV1-3 como `active` em qualquer evento; numa alta, isso faria o painel de leitos contar como ocupado o leito de quem já saiu. O mapeamento segue o guia (`active`); a troca acontece ao montar o Bundle (`com_leitos_liberados`).
 - **Dados da alta prevalecem sobre a admissão atrasada:** ver ADR 0003.
 
-Implementado em 2026-11-30: o worker usa o mesmo mapeador para A01 e A03 (`motor.worker.MAPEADORES`), com golden em `tests/golden/adt_a03/`.
+Implementado em 2026-11-30: o worker usa o mesmo mapeador para A01 e A03 (`motor.worker.MAPEADORES`), com golden em `tests/golden/adt_a03/`. Na H4 (ADR 0012), o mesmo mapeador passou a cobrir A02, A08, A11 e A13; o A08 usa a regra do PV1 (`test_a08_status_pela_regra_do_pv1`), e `cancelled` também libera os leitos.
 
 ## Consequências
 É um desvio documentado do guia. O README cita esta decisão.

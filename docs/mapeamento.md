@@ -10,8 +10,14 @@ Legenda: ✅ lido na página do guia · ⚠️ não conferido · 🔀 desvio, co
 | Mensagem | Mapa do guia | Situação |
 |---|---|---|
 | ADT^A01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-adt-a01-to-bundle.html | ✅ |
+| ADT^A02 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-adt-a02-to-bundle.html | ✅ / 🔀 ADR 0012 (feito) |
 | ADT^A03 | não existe no guia; usa os mapas de segmento do A01 | 🔀 ADR 0004 (feito) |
+| ADT^A08 | não existe no guia; usa os mapas de segmento do A01 | 🔀 ADR 0004 e 0012 (feito) |
+| ADT^A11 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-adt-a11-to-bundle.html | ✅ / 🔀 ADR 0012 (feito) |
+| ADT^A13 | não existe no guia; usa os mapas de segmento do A01 | 🔀 ADR 0012 (feito) |
 | ORU^R01 | https://hl7.org/fhir/uv/v2mappings/ConceptMap-message-oru-r01-to-bundle.html | ✅ / 🔀 ADR 0011 (feito) |
+
+Nos ADT (conferido em 2026-11-30): os mapas de mensagem do A02 e do A11 usam PID → Patient e PV1 → Encounter como o A01 e não definem `Encounter.status`; os segmentos que eles trazem além disso (PD1, PV2, DG1, OBX, ROL...) ficam de fora, como no A01. Todos os ADT usam `motor.mapeamento.adt.mapear_adt`, registrado em `motor.worker.MAPEADORES`, com golden em `tests/golden/adt_a01`, `adt_a02`, `adt_a03`, `adt_a08`, `adt_a11` e `adt_a13`. Ordem e eventos atrasados: ADR 0003 e 0012.
 
 No ORU^R01 (mapa de mensagem ORU_R01, conferido em 2026-11-30): PID → Patient e PV1 → Encounter (mesmas funções do ADT); cada OBR → um DiagnosticReport; cada OBX depois dele → uma Observation. `DiagnosticReport.result` aponta para cada Observation, e cada Observation aponta para o Patient (`subject`) e para o Encounter (`encounter`). Sem PV1, não há Encounter nem as referências a ele. Mapeador: `motor.mapeamento.oru.mapear_oru`, registrado em `motor.worker.MAPEADORES["ORU^R01"]`; golden em `tests/golden/oru_r01/`. Desvios e o que fica de fora: ADR 0011.
 
@@ -31,14 +37,18 @@ Campo vazio no PID mantém o valor gravado; `""` apaga (PID-5, PID-7, PID-8). O 
 | Campo | FHIR | Observação | |
 |---|---|---|---|
 | PV1-2 | class | tabela 0004 → V3 ActCode: I → IMP, E → EMER, O → AMB, P → PRENC | ✅ |
-| PV1-3 | location.location | uma Location por componente do PL, encadeada por partOf; o Encounter aponta para a mais detalhada; status active (planned se PV1-2 = P) | 🔀 ADR 0009 (identificador e name) |
+| PV1-3 | location.location | uma Location por componente do PL, encadeada por partOf; o Encounter aponta para a mais detalhada (reference e identifier); status active (planned se PV1-2 = P) | 🔀 ADR 0009 (identificador e name) e 0012 (identifier na referência) |
+| PV1-6 | location.location | local anterior (no A02, o leito de onde o paciente saiu): mesmas Locations do PV1-3; status completed | ✅ / 🔀 ADR 0012 |
 | PV1-19 | identifier | tipo VN (v2-0203), text "visit number"; sem CX.4, autoridade = MSH-4 | 🔀 ADR 0009 |
 | (PID) | subject | referência ao Patient da mesma mensagem (mapa de mensagem ADT_A01) | ✅ |
 | PV1-44 | period.start | na precisão do v2 (2026-11 continua 2026-11) | ✅ |
 | PV1-45 | period.end | o status vem do evento (A03 → finished), mesmo sem PV1-45 | ✅ / 🔀 ADR 0004 |
-| (evento) | status | tabela 0003: A01 in-progress, A03 finished; A01 depois da alta não reabre nem troca os dados da alta | 🔀 ADR 0003 e 0004 |
+| (evento) | status | tabela 0003 (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70003-to-encounter-status.html): A01, A02 e A13 in-progress, A03 finished, A11 cancelled; A08 → unknown, então vale a regra do PV1 (PV1-45 → finished; senão tabela 0004). Só o A13 reabre uma alta; só uma A01 tira do cancelled | 🔀 ADR 0003, 0004 e 0012 |
+| (A13) | period.end | apagado: o A13 cancela a alta | 🔀 ADR 0012 |
+| (MSH-9.2, EVN-2/MSH-7) | extension `ultimo-evento-adt` | evento e hora do último evento aplicado; evento mais velho que ele só preenche campos ausentes | 🔀 ADR 0003 e 0012 |
 | (ORU^R01) | status | sem evento ADT: regra do mapa do PV1 — PV1-45 preenchido → finished; senão tabela 0004 (https://hl7.org/fhir/uv/v2mappings/ConceptMap-table-hl70004-to-encounter-status.html) | 🔀 ADR 0011 |
-| (status finished) | location.status | completed (o guia deixa active) | 🔀 ADR 0004 |
+| (status finished ou cancelled) | location.status | completed (o guia deixa active) | 🔀 ADR 0004 e 0012 |
+| (merge) | location | histórico de leitos: o evento substitui o item do mesmo leito e os outros ficam; um leito novo active passa os outros active a completed | 🔀 ADR 0012 |
 
 ## OBR → DiagnosticReport (https://hl7.org/fhir/uv/v2mappings/ConceptMap-segment-obr-to-diagnosticreport.html)
 

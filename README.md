@@ -2,14 +2,18 @@
 
 Motor de integração que recebe eventos hospitalares em **HL7 v2.5.1** por **MLLP**, grava cada mensagem de forma durável antes do ACK e converte para **FHIR R4** num servidor HAPI.
 
-> **Situação:** ADT^A01 e ADT^A03 funcionam de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ORU^R01 já é mapeado para DiagnosticReport e Observation (testes unitários e golden; ainda não testado de ponta a ponta no HAPI). Mensagens que caíram na DLQ antes disso podem ser reprocessadas pela API admin, como foi feito com as altas quando o A03 passou a ser mapeado.
+> **Situação:** ADT^A01 e ADT^A03 funcionam de ponta a ponta: o listener grava na inbox e responde o ACK depois do commit; o worker converte para Patient, Location e Encounter e grava no HAPI. ORU^R01 já é mapeado para DiagnosticReport e Observation, e ADT^A02, A08, A11 e A13 para Encounter com as regras de fora de ordem (testes unitários, golden e servidor FHIR falso; ainda não testados de ponta a ponta no HAPI). Mensagens que caíram na DLQ antes disso podem ser reprocessadas pela API admin, como foi feito com as altas quando o A03 passou a ser mapeado.
 
 ## Escopo do MVP
 
 | Mensagem | Evento | Recursos FHIR |
 |---|---|---|
 | ADT^A01 | Admissão | Patient, Encounter (in-progress), Location |
+| ADT^A02 | Transferência | Encounter (leito novo active, anterior completed), Location |
 | ADT^A03 | Alta | Encounter (finished) |
+| ADT^A08 | Atualização | Patient, Encounter (status pelo PV1; mais velho que o estado atual não sobrescreve) |
+| ADT^A11 | Cancelamento de admissão | Encounter (cancelled) |
+| ADT^A13 | Cancelamento de alta | Encounter (in-progress, sem period.end) |
 | ORU^R01 | Resultado de exame | DiagnosticReport, Observation |
 
 O mapeamento segue o guia oficial [HL7 Version 2 to FHIR 1.0.0](https://hl7.org/fhir/uv/v2mappings/). Os campos e os desvios estão em [docs/mapeamento.md](docs/mapeamento.md).
@@ -35,7 +39,7 @@ A DLQ não é outra tabela: é um status da própria inbox ([ADR 0001](docs/adr/
 
 - [0001](docs/adr/0001-fila-postgres-skip-locked.md) Fila no Postgres com SKIP LOCKED. A própria inbox é a fila, com posse por prazo, sem broker externo.
 - [0002](docs/adr/0002-idempotencia.md) Idempotência em duas camadas. Chave única (MSH-3, MSH-4, MSH-10) na inbox e PUT condicional pelo identificador no FHIR.
-- [0003](docs/adr/0003-ordem-por-paciente.md) Ordem por paciente (em parte aceito). Duas mensagens do mesmo paciente nunca rodam juntas, e a alta que chega antes da admissão cria o Encounter já finalizado.
+- [0003](docs/adr/0003-ordem-por-paciente.md) Ordem por paciente. Duas mensagens do mesmo paciente nunca rodam juntas, a alta que chega antes da admissão cria o Encounter já finalizado, e um evento mais velho que o último aplicado não sobrescreve.
 - [0004](docs/adr/0004-status-do-encounter.md) Status do Encounter. O guia não tem mapa de A03, e as duas regras de status que ele traz podem discordar; o ADR diz qual vale.
 - [0005](docs/adr/0005-biblioteca-hl7.md) python-hl7 para o parse e enquadramento MLLP próprio, depois de comparar com o hl7apy.
 - [0006](docs/adr/0006-bundle-de-transacao.md) Bundle de transação com identificadores de negócio, não ids locais, para ser idempotente.
@@ -44,6 +48,7 @@ A DLQ não é outra tabela: é um status da própria inbox ([ADR 0001](docs/adr/
 - [0009](docs/adr/0009-identificadores-e-locations.md) Identificadores e Locations. Cada autoridade local tem o seu URI, e a Location usa o caminho do PV1-3 como identificador.
 - [0010](docs/adr/0010-api-admin.md) API admin da DLQ. Lista, mostra o histórico de falhas e reprocessa com motivo registrado, atrás de token Bearer.
 - [0011](docs/adr/0011-oru-r01.md) ORU^R01. Chave da Observation pelo caminho OBR/OBX e system do OBR-2/OBR-3 pela autoridade, onde o guia não dá regra para PUT condicional.
+- [0012](docs/adr/0012-eventos-adt-fora-de-ordem.md) A02, A08, A11 e A13. O Encounter guarda o último evento aplicado, o merge mantém o histórico de leitos, só o A13 reabre uma alta e só uma A01 tira do cancelado.
 
 ## Como rodar
 
@@ -113,7 +118,7 @@ src/motor/
   listener.py    ponto de entrada do listener MLLP
   inbox.py       gravação idempotente na inbox
   fila.py        SKIP LOCKED, posse por prazo, ordem por paciente, DLQ
-  mapeamento/    ADT^A01, A03 e ORU^R01 → FHIR; Bundle de transação
+  mapeamento/    ADT^A01, A02, A03, A08, A11, A13 e ORU^R01 → FHIR; Bundle de transação
   vocab/         ConceptMaps oficiais do guia e o leitor
   hapi.py        cliente FHIR; falha transitória ou permanente
   worker.py      laço do worker

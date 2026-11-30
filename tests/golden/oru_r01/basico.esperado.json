@@ -182,7 +182,11 @@
       "location": [
         {
           "location": {
-            "reference": "urn:uuid:67a2ddbe-733a-59c2-999b-9e66c2e853a0"
+            "reference": "urn:uuid:67a2ddbe-733a-59c2-999b-9e66c2e853a0",
+            "identifier": {
+              "system": "http://hospital-sintetico.example/hosp-teste/fhir/sid/location",
+              "value": "HOSP_TESTE/UTI/01/A"
+            }
           },
           "status": "active"
         }

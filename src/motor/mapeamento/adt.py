@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import hl7
 
-from motor.mapeamento import ErroDeMapeamento, Identificador, Recurso, Resultado, referencia
+from motor.mapeamento import ErroDeMapeamento, Identificador, Recurso, Resultado, evento, referencia
 from motor.mapeamento.autoridades import AUTORIDADES, identificador
 from motor.mapeamento.campos import (
     TIPO_FISICO,
@@ -29,21 +29,50 @@ NIVEIS_PL = ((4, "si"), (1, None), (2, "ro"), (3, "bd"))
 
 
 def mapear_adt(cabecalho: Cabecalho, msg: hl7.Message, autoridades: Mapping[str, str] = AUTORIDADES) -> Resultado:
-    status = traduzir(Tabela.EVENTO_STATUS_ENCOUNTER, cabecalho.remetente.evento)
+    """A01, A02, A03, A08, A11 e A13: mapa de segmentos do A01 (o A02 e o A11 têm mapa próprio
+    no guia, com os mesmos PID e PV1). O status vem do evento, tabela 0003 (ADR 0004)."""
+    codigo_evento = cabecalho.remetente.evento
+    status = traduzir(Tabela.EVENTO_STATUS_ENCOUNTER, codigo_evento)
     if status is None:
         raise ErroDeMapeamento("evento sem status de Encounter")
+    pv1 = segmento(msg, "PV1")
+    # A08 → unknown na tabela 0003: vale a regra do mapa do PV1 (ADR 0004).
+    codigo = status_pelo_pv1(pv1) if status["code"] == "unknown" else status["code"]
     paciente = patient(segmento(msg, "PID"), cabecalho.remetente.instituicao, autoridades)
-    return Resultado((paciente, *visita(segmento(msg, "PV1"), cabecalho, paciente, status["code"], autoridades)))
+    *locais, encontro = visita(pv1, cabecalho, paciente, codigo, autoridades)
+    return Resultado((paciente, *locais, _com_evento(encontro, codigo_evento, cabecalho)))
+
+
+def _com_evento(encontro: Recurso, codigo_evento: str, cabecalho: Cabecalho) -> Recurso:
+    """Marca no Encounter o evento e a hora dele (ADR 0012). O A13 cancela a alta: `period.end`
+    vai como None, que no corpo mapeado quer dizer "apagar" (ADR 0002)."""
+    corpo = {**encontro.corpo, "extension": [evento.extensao(codigo_evento, cabecalho.hora_evento)]}
+    if codigo_evento == "A13":
+        corpo["period"] = {**corpo.get("period", {}), "end": None}
+    return Recurso(encontro.tipo, encontro.identificador, MappingProxyType(corpo))
 
 
 def visita(
     pv1: hl7.Segment, cabecalho: Cabecalho, paciente: Recurso, status: str, autoridades: Mapping[str, str]
 ) -> tuple[Recurso, ...]:
     """PV1 → Locations e Encounter, o Encounter por último. `status` vem de quem chama: no ADT, do
-    evento (ADR 0004); no ORU, do próprio PV1 (`status_pelo_pv1`)."""
+    evento (ADR 0004); no ORU, do próprio PV1 (`status_pelo_pv1`).
+
+    PV1-3 é o local atual e PV1-6 o anterior (no A02, o leito de onde o paciente saiu). Os níveis
+    que os dois compartilham (instituição, unidade) saem uma vez só.
+    """
     instituicao = cabecalho.remetente.instituicao
-    locais = _locations(pv1, instituicao, autoridades)
-    encontro = _encounter(pv1, instituicao, paciente, locais[-1] if locais else None, status, autoridades)
+    atuais = _locations(pv1, 3, instituicao, autoridades)
+    anteriores = _locations(pv1, 6, instituicao, autoridades)
+    locais = list({r.identificador: r for r in (*anteriores, *atuais)}.values())
+    encontro = _encounter(
+        pv1,
+        instituicao,
+        paciente,
+        (atuais[-1] if atuais else None, anteriores[-1] if anteriores else None),
+        status,
+        autoridades,
+    )
     return (*locais, encontro)
 
 
@@ -133,15 +162,15 @@ def _e_nulo(segmento: hl7.Segment, campo: int) -> bool:
     return repeticoes_do_campo == [[NULO_V2]]
 
 
-def _locations(pv1: hl7.Segment, instituicao: str, autoridades: Mapping[str, str]) -> list[Recurso]:
-    """PV1-3 (PL) → uma Location por nível presente, a mais detalhada por último.
+def _locations(pv1: hl7.Segment, campo: int, instituicao: str, autoridades: Mapping[str, str]) -> list[Recurso]:
+    """PV1-3 ou PV1-6 (PL) → uma Location por nível presente, a mais detalhada por último.
 
     O identificador de cada nível é o caminho até ele, com uma posição fixa por nível
     (instituição/ponto de cuidado/quarto/leito) e cada valor escapado: o quarto 01 de outra
     unidade é outro quarto, e o leito 01 sem quarto (HOSP/UTI//01) não é o quarto 01
     (HOSP/UTI/01) (ADR 0009).
     """
-    pl = next(iter(repeticoes(pv1, 3)), [])
+    pl = next(iter(repeticoes(pv1, campo)), [])
     if not any(pl):
         return []
     autoridade = componente(pl, 4) or instituicao
@@ -178,10 +207,11 @@ def _encounter(
     pv1: hl7.Segment,
     instituicao: str,
     paciente: Recurso,
-    local: Recurso | None,
+    locais: tuple[Recurso | None, Recurso | None],
     status: str,
     autoridades: Mapping[str, str],
 ) -> Recurso:
+    """`locais`: (PV1-3, PV1-6), cada um o nível mais detalhado do PL."""
     numero = next(iter(repeticoes(pv1, 19)), [])
     if not componente(numero, 1):
         raise ErroDeMapeamento("PV1-19 vazio")
@@ -208,8 +238,19 @@ def _encounter(
     }
     if periodo:
         corpo["period"] = periodo
-    if local:
-        corpo["location"] = [
-            {"location": referencia(local), "status": "planned" if classe_v2 == "P" else "active"}
-        ]
+    atual, anterior = locais
+    itens = []
+    if anterior and anterior != atual:
+        itens.append({"location": _referencia_local(anterior), "status": "completed"})
+    if atual:
+        itens.append({"location": _referencia_local(atual), "status": "planned" if classe_v2 == "P" else "active"})
+    if itens:
+        corpo["location"] = itens
     return Recurso("Encounter", Identificador.de(identifier), MappingProxyType(corpo))
+
+
+def _referencia_local(local: Recurso) -> dict:
+    """Referência com o identificador da Location: o servidor troca o urn pelo id, e o merge
+    do Encounter precisa reconhecer o mesmo leito entre eventos (ADR 0012)."""
+    ident = local.identificador
+    return {**referencia(local), "identifier": {"system": ident.system, "value": ident.value}}
